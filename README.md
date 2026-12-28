@@ -1,5 +1,7 @@
 # JSON Query to SQL
 
+English | [简体中文](README.zh-CN.md)
+
 JSON Query to SQL is a Java 8+ SDK for compiling structured JSON queries into parameterized SQL. It resolves fields and relations through a caller-provided schema. Each plan provides JDBC SQL, ordered binding parameters, result-column metadata, and an optional count query for the caller to execute.
 
 The [query reference](docs/query-dsl.md) describes the JSON fields, schema, operators, and limits.
@@ -11,7 +13,7 @@ Run `mvn clean install` to install the SDK JAR and POM in your local Maven repos
 ```xml
 <dependency>
     <groupId>org.jsonquerydsl</groupId>
-    <artifactId>json-query-dsl</artifactId>
+    <artifactId>json-query-to-sql</artifactId>
     <version>0.1.0</version>
 </dependency>
 ```

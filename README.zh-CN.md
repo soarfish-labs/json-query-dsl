@@ -1,0 +1,103 @@
+# JSON Query to SQL
+
+[English](README.md) | 简体中文
+
+JSON Query to SQL 是一个 Java 8+ SDK，用于将结构化 JSON 查询编译成参数化 SQL。SDK 根据调用方提供的 schema 解析字段和表关系，生成包含 JDBC SQL、按顺序绑定的参数、结果列元数据和可选计数查询的计划，由调用方执行。
+
+[查询 DSL 参考](docs/query-dsl.md)说明了 JSON 查询字段、schema、运算符和查询限制。
+
+## 安装和引入 SDK
+
+运行 `mvn clean install`，将 SDK 的 JAR 和 POM 安装到本地 Maven 仓库。在使用同一本地仓库的 Maven 项目中添加以下依赖。Maven 会自动解析传递依赖中的 JSON 和 YAML 解析器。
+
+```xml
+<dependency>
+    <groupId>org.jsonquerydsl</groupId>
+    <artifactId>json-query-to-sql</artifactId>
+    <version>0.1.0</version>
+</dependency>
+```
+
+## 测试
+
+运行 `mvn test` 执行默认测试套件，也可以用 `mvn test -Dgroups=parse` 按 JUnit 标签选择测试。
+
+| 标签 | 测试范围 |
+| --- | --- |
+| `parse` | JSON 输入、查询字段和过滤条件校验 |
+| `compile` | SQL 生成、结果列元数据和查询限制 |
+| `schema` | YAML 加载、内存元数据和基于 schema 生成 SQL |
+| `extension` | 自定义运算符、指标、拦截器、条件扩展和方言 |
+| `integration` | 通过公开 API 编译查询、验证共用约束，以及通过 JDBC 在 H2 中执行 SQL |
+
+运行 `mvn verify` 检查整个 SDK 的行覆盖率和分支覆盖率是否均达到 90%。JaCoCo 将 HTML 报告写入 `target/site/jacoco/index.html`。GitHub Actions 在 Java 8 和 Java 21 上运行默认测试，并用 Java 21 对 MySQL 8.4 运行 MySQL 集成测试。
+
+## 数据库兼容性
+
+默认方言已在嵌入式 H2 2.2.224 上验证，编译时会拒绝 `FULL` 连接。JDBC 测试分别执行数据查询和计数查询，覆盖带过滤条件的分页、连接后的字段投影、使用 `HAVING` 和 `count_distinct` 的分组查询，以及无分组的聚合查询。
+
+使用 MySQL 8.4 时，通过 `DslEngine.builder().schema(schema).dialect(new MySqlDialect()).build()` 选择 `org.jsonquerydsl.compile.MySqlDialect`。该方言使用反引号引用标识符，编译时会拒绝 `FULL` 连接。
+
+运行 `mvn -Pmysql-it verify` 执行包含 MySQL JDBC 回归测试的测试套件。将 `JSON_QUERY_DSL_MYSQL_URL` 设为指定数据库的 JDBC URL，通过 `JSON_QUERY_DSL_MYSQL_USER` 和 `JSON_QUERY_DSL_MYSQL_PASSWORD` 提供可以在该数据库创建临时表的账号。
+
+使用其他数据库时，提供符合其语法的 `SqlDialect`，并通过 JDBC 验证数据查询和计数查询。用 `renderPagination` 生成分页子句，按目标数据库要求的顺序绑定参数。
+
+## 编译查询
+
+在使用 SDK 的项目中，将以下 schema 保存为 `src/main/resources/query-schema.yml`。
+
+```yaml
+tables:
+  - name: customer
+    alias: c
+    fields:
+      - {id: id, column: id, type: INTEGER}
+      - {id: city, column: city, type: STRING}
+```
+
+将以下示例保存为 `src/main/java/QueryExample.java`。
+
+```java
+import org.jsonquerydsl.DslEngine;
+import org.jsonquerydsl.compile.SqlPlan;
+import org.jsonquerydsl.schema.yaml.YamlQuerySchema;
+
+public class QueryExample {
+
+    public static void main(String[] args) {
+        YamlQuerySchema schema = YamlQuerySchema.fromClasspath("/query-schema.yml");
+        DslEngine engine = DslEngine.builder().schema(schema).build();
+        SqlPlan plan = engine.query("{\"table\":\"customer\",\"select\":[\"id\"],"
+                + "\"where\":{\"type\":\"compare\",\"field\":\"city\",\"op\":\"eq\",\"value\":\"Paris\"},"
+                + "\"pageNum\":3,\"pageSize\":5}");
+
+        System.out.println(plan.sql());
+        System.out.println(plan.parameters());
+        System.out.println(plan.countSql());
+        System.out.println(plan.countParameters());
+    }
+}
+```
+
+新建 Java 8 项目时，使用 `maven-compiler-plugin` 3.13.0，并将 `maven.compiler.release` 设置为 `8`。在使用 SDK 的项目中运行示例。
+
+```sh
+mvn compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClass=QueryExample"
+```
+
+```text
+SELECT c.id AS id FROM customer c WHERE (c.city = ?) LIMIT ? OFFSET ?
+[Paris, 5, 10]
+SELECT COUNT(1) FROM customer c WHERE (c.city = ?)
+[Paris]
+```
+
+按列表顺序将 `parameters()` 绑定到 `sql()` 的占位符。执行计数查询时，将 `countParameters()` 绑定到 `countSql()` 的占位符。将 `countMode` 设为 `NONE` 可省略计数查询。
+
+用 `parse` 获取结构化查询模型，用 `compile` 编译已有的 `QuerySpec`，或用 `query` 一次完成解析和编译。查询支持字段投影、过滤、schema 中定义的连接、分组聚合、排序和分页。应用也可以提供自己的 `QuerySchema` 实现。
+
+用 `SqlDialect` 适配目标数据库的 SQL 语法，通过 `DslEngineBuilder` 注册自定义运算符、指标或编译扩展。
+
+## 许可证
+
+本项目采用 [Apache License 2.0](LICENSE)。
