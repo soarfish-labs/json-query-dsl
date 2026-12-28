@@ -1,0 +1,254 @@
+package org.jsonquerydsl.ast;
+
+import org.jsonquerydsl.error.DslErrors;
+import org.jsonquerydsl.internal.BuiltinOperator;
+
+import java.util.List;
+
+/**
+ * 校验查询结构、条件树和列表上限。
+ */
+public final class QuerySpecValidator {
+
+    private QuerySpecValidator() {
+    }
+
+    /**
+     * 使用默认查询列表上限校验结构化查询。
+     */
+    public static void validate(QuerySpec spec) {
+        validate(spec, QueryLimits.defaults());
+    }
+
+    /**
+     * 使用给定查询列表上限校验结构化查询的标识符、列表项和条件树。
+     */
+    public static void validate(QuerySpec spec, QueryLimits limits) {
+        checkRequiredText("query", "table", spec.table());
+        validateListLimits(spec, limits);
+        checkReferences("query.select", spec.select());
+        checkJoins(spec.joins());
+        checkReferences("query.groupBy", spec.groupBy());
+        checkReferences("query.metrics", spec.metrics());
+        validateProjection(spec);
+        checkOrders(spec.orderBy());
+
+        if (spec.where() != null) {
+            validateCondition(spec.where(), "query.where");
+        }
+        if (spec.having() != null) {
+            checkCondition(spec.having(), "query.having", 1, false);
+        }
+    }
+
+    /**
+     * 校验请求中显式选择、指标、分组和排序列表的长度。
+     */
+    public static void validateListLimits(QuerySpec spec, QueryLimits limits) {
+        checkListLimit("query.select", spec.select().size(), limits.maxSelectFields());
+        checkListLimit("query.metrics", spec.metrics().size(), limits.maxMetrics());
+        checkListLimit("query.groupBy", spec.groupBy().size(), limits.maxGroupBy());
+        checkListLimit("query.orderBy", spec.orderBy().size(), limits.maxOrderBy());
+    }
+
+    private static void checkListLimit(String path, int actual, int limit) {
+        if (actual > limit) {
+            throw DslErrors.queryListLimitExceeded(path, limit, actual);
+        }
+    }
+
+    /**
+     * 校验必填的行过滤条件树。
+     */
+    public static void validateCondition(FilterNode node, String path) {
+        checkCondition(node, path, 1, true);
+    }
+
+    /**
+     * 校验显式投影和聚合指标互斥。
+     */
+    public static void validateProjection(QuerySpec spec) {
+        if (!spec.select().isEmpty() && !spec.metrics().isEmpty()) {
+            throw DslErrors.selectWithMetrics();
+        }
+    }
+
+    /**
+     * 校验连接项数量。
+     */
+    public static void checkJoinCount(int count) {
+        if (count > QuerySpec.MAX_JOINS) {
+            throw DslErrors.invalidJoins(QuerySpec.MAX_JOINS);
+        }
+    }
+
+    private static void checkReferences(String path, List<String> references) {
+        int index = 0;
+        for (String reference : references) {
+            if (reference == null) {
+                throw DslErrors.nonStringArrayItem(path, index);
+            }
+            if (reference.trim().isEmpty()) {
+                throw DslErrors.blankArrayItem(path, index);
+            }
+            index++;
+        }
+    }
+
+    private static void checkJoins(List<JoinSpec> joins) {
+        checkJoinCount(joins.size());
+        int index = 0;
+        for (JoinSpec join : joins) {
+            String path = "query.joins[" + index + "]";
+            if (join == null) {
+                throw DslErrors.nullJoinItem(path);
+            }
+            checkRequiredText(path, "relation", join.relation());
+            checkRequiredText(path, "alias", join.alias());
+            if (join.from() != null) {
+                checkRequiredText(path, "from", join.from());
+            }
+            index++;
+        }
+    }
+
+    private static void checkOrders(List<OrderSpec> orders) {
+        int index = 0;
+        for (OrderSpec order : orders) {
+            String path = "query.orderBy[" + index + "]";
+            if (order == null) {
+                throw DslErrors.nullOrderItem(path);
+            }
+            checkRequiredText(path, "field", order.field());
+            index++;
+        }
+    }
+
+    private static void checkRequiredText(String path, String key, String value) {
+        if (value == null) {
+            throw DslErrors.missingField(path, key);
+        }
+        if (value.trim().isEmpty()) {
+            throw DslErrors.blankField(path, key);
+        }
+    }
+
+    /**
+     * 校验条件深度，根节点从 1 开始。
+     */
+    public static void checkConditionDepth(String path, int depth) {
+        if (depth > QuerySpec.MAX_DEPTH) {
+            throw DslErrors.conditionDepthExceeded(path, QuerySpec.MAX_DEPTH);
+        }
+    }
+
+    /**
+     * 校验内置列表运算符的取值数量。
+     */
+    public static void checkValueCount(String path, FilterOperator operator, int count) {
+        String symbol = operator.symbol();
+        if (count != 2 && BuiltinOperator.BETWEEN.symbol().equalsIgnoreCase(symbol)) {
+            throw DslErrors.invalidOperatorValueCount(path, symbol, 2, count);
+        }
+        if (BuiltinOperator.IN.symbol().equalsIgnoreCase(symbol)
+                || BuiltinOperator.NOT_IN.symbol().equalsIgnoreCase(symbol)) {
+            if (count == 0) {
+                throw DslErrors.emptyOperatorValues(path, symbol);
+            }
+            if (count > QuerySpec.MAX_IN_ITEMS) {
+                throw DslErrors.operatorValuesLimitExceeded(path, symbol, QuerySpec.MAX_IN_ITEMS, count);
+            }
+        }
+    }
+
+    private static void checkCondition(FilterNode node, String path, int depth, boolean allowExists) {
+        checkConditionDepth(path, depth);
+        if (node == null) {
+            throw DslErrors.nullCondition(path);
+        }
+
+        List<FilterNode> children = node.children();
+        switch (node.kind()) {
+            case AND:
+            case OR:
+                if (children.isEmpty()) {
+                    throw DslErrors.conditionItemsRequired(path);
+                }
+                break;
+            case NOT:
+                if (children.size() != 1 || children.get(0) == null) {
+                    throw DslErrors.notItemRequired(path);
+                }
+                break;
+            case EXISTS:
+                if (!allowExists) {
+                    throw DslErrors.existsRequiresWhere(path);
+                }
+                checkRequiredText(path, "relation", node.relation());
+                if (children.size() > 1) {
+                    throw DslErrors.existsWhereCount(path);
+                }
+                break;
+            case COMPARE:
+                checkComparison(node, path);
+                break;
+        }
+
+        for (int i = 0; i < children.size(); i++) {
+            checkCondition(children.get(i), childPath(node.kind(), path, i), depth + 1, allowExists);
+        }
+    }
+
+    private static void checkComparison(FilterNode node, String path) {
+        checkRequiredText(path, "field", node.field());
+        FilterOperator operator = node.operator();
+        if (operator == null) {
+            throw DslErrors.missingField(path, "op");
+        }
+        String symbol = operator.symbol();
+        checkRequiredText(path, "op", symbol);
+        BuiltinOperator builtin = BuiltinOperator.find(symbol);
+        OperatorArity arity = builtin == null ? operator.arity() : builtin.arity();
+        if (arity == null) {
+            throw DslErrors.unknownOperator(symbol);
+        }
+
+        if (arity == OperatorArity.LIST) {
+            List<Object> values = node.effectiveValues();
+            checkValueCount(path, operator, values.size());
+            if (node.value() == null && !node.hasValueList()) {
+                throw DslErrors.operatorValuesMustBeArray(path, symbol);
+            }
+            int index = 0;
+            for (Object value : values) {
+                if (value == null) {
+                    throw DslErrors.nullScalar(path + ".values[" + index + "]");
+                }
+                index++;
+            }
+            return;
+        }
+
+        boolean needsValue = arity == OperatorArity.SCALAR;
+        if (node.hasValueList()) {
+            throw DslErrors.unexpectedOperatorValues(path, symbol, needsValue);
+        }
+        if (needsValue && node.value() == null) {
+            throw DslErrors.operatorRequiresValue(path, symbol);
+        }
+        if (!needsValue && node.value() != null) {
+            throw DslErrors.unexpectedOperatorValue(path, symbol);
+        }
+    }
+
+    private static String childPath(FilterNode.Kind kind, String path, int index) {
+        switch (kind) {
+            case NOT:
+                return path + ".item";
+            case EXISTS:
+                return path + ".where";
+            default:
+                return path + ".items[" + index + "]";
+        }
+    }
+}
