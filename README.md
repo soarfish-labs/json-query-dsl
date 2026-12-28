@@ -1,6 +1,6 @@
-# JSON Query DSL
+# JSON Query to SQL
 
-JSON Query DSL is a Java 8+ library that parses JSON queries, resolves fields and relations through a caller-provided schema, and builds parameterized SQL plans. A plan contains JDBC SQL, ordered parameters, result-column metadata, and an optional count query. The caller executes the plan.
+JSON Query to SQL is a Java 8+ SDK for compiling structured JSON queries into parameterized SQL. It resolves fields and relations through a caller-provided schema. Each plan provides JDBC SQL, ordered binding parameters, result-column metadata, and an optional count query for the caller to execute.
 
 The [query reference](docs/query-dsl.md) describes the JSON fields, schema, operators, and limits.
 
