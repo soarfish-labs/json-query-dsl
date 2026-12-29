@@ -26,9 +26,27 @@ SELECT COUNT(1) FROM customer c WHERE (c.city = ?)
 
 The [query reference](docs/query-dsl.md) describes the JSON fields, schema, operators, and limits.
 
+## Add the SDK
+
+Add [JSON Query to SQL 0.1.0](https://central.sonatype.com/artifact/io.github.soarfishlabs/json-query-to-sql/0.1.0) to your `pom.xml`. Maven also downloads the JSON and YAML parsers.
+
+```xml
+<dependency>
+    <groupId>io.github.soarfishlabs</groupId>
+    <artifactId>json-query-to-sql</artifactId>
+    <version>0.1.0</version>
+</dependency>
+```
+
+For Gradle projects that use `mavenCentral()`, add this line to `dependencies`.
+
+```kotlin
+implementation("io.github.soarfishlabs:json-query-to-sql:0.1.0")
+```
+
 ## Run the examples
 
-Run `mvn install` once at the repository root. Both examples use an in-memory H2 database and include sample data.
+Both examples use the SDK from Maven Central and load sample data into an in-memory H2 database. To try local SDK changes, run `mvn install` at the repository root first.
 
 | Example | What it demonstrates | Run from the repository root |
 | --- | --- | --- |
@@ -39,18 +57,6 @@ With Spring Boot running, send the [sample request](examples/spring-boot/src/tes
 
 ```sh
 curl -H "Content-Type: application/json" --data-binary "@examples/spring-boot/src/test/resources/page.json" http://127.0.0.1:8080/query
-```
-
-## Install and depend on the SDK
-
-To use this checkout, run `mvn clean install` at the repository root and add the following dependency to a project using the same Maven repository. Maven resolves the JSON and YAML parsers transitively.
-
-```xml
-<dependency>
-    <groupId>io.github.soarfishlabs</groupId>
-    <artifactId>json-query-to-sql</artifactId>
-    <version>0.1.0</version>
-</dependency>
 ```
 
 ## Tests

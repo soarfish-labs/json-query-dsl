@@ -4,10 +4,9 @@
 
 ## 运行
 
-在仓库根目录安装当前 SDK 并运行示例。
+在仓库根目录运行示例。Maven 会从中央仓库下载 SDK。
 
 ```sh
-mvn install
 mvn -f examples/mybatis-provider/pom.xml compile exec:java
 ```
 
@@ -18,7 +17,7 @@ Rows: [{CITY=Shanghai, RECORD_COUNT=3}]
 Total: 2
 ```
 
-把 [query.json](src/main/resources/query.json) 中的 `pageNum` 改为 `1`，重新运行第二条命令即可看到 Beijing 的 2 名活跃客户，`Total` 仍为 2。可用字段由 [query-schema.yml](src/main/resources/query-schema.yml) 指定。
+把 [query.json](src/main/resources/query.json) 中的 `pageNum` 改为 `1`，重新运行示例即可看到 Beijing 的 2 名活跃客户，`Total` 仍为 2。可用字段由 [query-schema.yml](src/main/resources/query-schema.yml) 指定。
 
 ## 调用 Mapper
 

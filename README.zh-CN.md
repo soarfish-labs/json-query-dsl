@@ -26,9 +26,27 @@ SELECT COUNT(1) FROM customer c WHERE (c.city = ?)
 
 [查询 DSL 参考](docs/query-dsl.md)说明了 JSON 查询字段、schema、运算符和查询限制。
 
+## 引入 SDK
+
+在项目的 `pom.xml` 中添加 [JSON Query to SQL 0.1.0](https://central.sonatype.com/artifact/io.github.soarfishlabs/json-query-to-sql/0.1.0) 依赖。Maven 会自动下载 SDK 和所需的 JSON、YAML 解析器。
+
+```xml
+<dependency>
+    <groupId>io.github.soarfishlabs</groupId>
+    <artifactId>json-query-to-sql</artifactId>
+    <version>0.1.0</version>
+</dependency>
+```
+
+如果 Gradle 项目已配置 `mavenCentral()`，在 `dependencies` 中添加以下依赖。
+
+```kotlin
+implementation("io.github.soarfishlabs:json-query-to-sql:0.1.0")
+```
+
 ## 运行示例
 
-在仓库根目录先运行一次 `mvn install`。两个示例都使用 H2 内存数据库，启动时自动写入示例数据。
+两个示例都从 Maven Central 下载 SDK，启动时自动在 H2 内存数据库中写入示例数据。如需测试本地修改的 SDK，先在仓库根目录运行 `mvn install`。
 
 | 示例 | 演示内容 | 在仓库根目录运行 |
 | --- | --- | --- |
@@ -39,18 +57,6 @@ Spring Boot 启动后，在另一个终端从仓库根目录发送[示例请求]
 
 ```sh
 curl -H "Content-Type: application/json" --data-binary "@examples/spring-boot/src/test/resources/page.json" http://127.0.0.1:8080/query
-```
-
-## 安装和引入 SDK
-
-从源码接入时，在仓库根目录运行 `mvn clean install`，然后在使用同一本地仓库的 Maven 项目中添加以下依赖。Maven 会自动解析传递依赖中的 JSON 和 YAML 解析器。
-
-```xml
-<dependency>
-    <groupId>io.github.soarfishlabs</groupId>
-    <artifactId>json-query-to-sql</artifactId>
-    <version>0.1.0</version>
-</dependency>
 ```
 
 ## 测试
