@@ -5,6 +5,12 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_version:
+        description: 'Enter the exact SDK version to publish to Maven Central. Leave blank for CI only.'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -25,7 +31,13 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-      - run: mvn --batch-mode --no-transfer-progress verify
+          cache: maven
+      - name: Verify and install the SDK
+        run: bash .github/scripts/verify-maven.sh install
+      - name: Verify the MyBatis example
+        run: bash .github/scripts/verify-maven.sh -f examples/mybatis-provider/pom.xml verify
+      - name: Verify the Spring Boot example
+        run: bash .github/scripts/verify-maven.sh -f examples/spring-boot/pom.xml verify
 
   mysql:
     name: Verify with MySQL 8.4
@@ -53,8 +65,44 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: mvn --batch-mode --no-transfer-progress -Pmysql-it verify
+          cache: maven
+          cache-dependency-path: pom.xml
+      - run: bash .github/scripts/verify-maven.sh -Pmysql-it verify
         env:
           JSON_QUERY_DSL_MYSQL_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports[3306] }}/jsonquerydsl_test?connectTimeout=8000&socketTimeout=15000
           JSON_QUERY_DSL_MYSQL_USER: query_test
           JSON_QUERY_DSL_MYSQL_PASSWORD: ci_test_password
+
+  publish:
+    name: Publish SDK to Maven Central
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+    needs: [verify, mysql]
+    runs-on: ubuntu-latest
+    concurrency: maven-central
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check release version
+        env:
+          RELEASE: ${{ inputs.publish_version }}
+        run: |
+          version=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("pom.xml").findtext("{*}version"))')
+          [[ "$RELEASE" == "$version" && "$version" != *-SNAPSHOT ]]
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+      - name: Sign and publish the SDK
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: |
+          : "${CENTRAL_USERNAME:?Missing Central username}" "${CENTRAL_PASSWORD:?Missing Central password}"
+          : "${MAVEN_GPG_KEY:?Missing signing key}" "${MAVEN_GPG_PASSPHRASE:?Missing key passphrase}"
+          mvn --batch-mode --no-transfer-progress -Pcentral clean deploy

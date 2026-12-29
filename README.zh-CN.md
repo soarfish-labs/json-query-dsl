@@ -2,13 +2,48 @@
 
 [English](README.md) | 简体中文
 
-JSON Query to SQL 是一个 Java 8+ SDK，用于将结构化 JSON 查询编译成参数化 SQL。SDK 根据调用方提供的 schema 解析字段和表关系，生成包含 JDBC SQL、按顺序绑定的参数、结果列元数据和可选计数查询的计划，由调用方执行。
+JSON Query to SQL 是一个 Java 8+ SDK。前端用 JSON 提交筛选、排序和分页条件，后端用 schema 定义可查询的字段和表关系。SDK 生成参数化 SQL 和有序参数，应用使用自己的数据库客户端执行查询。
+
+例如，查询居住在巴黎的客户，每页 5 条，取第 3 页。
+
+```json
+{
+  "table": "customer",
+  "select": ["id"],
+  "where": {"type": "compare", "field": "city", "op": "eq", "value": "Paris"},
+  "orderBy": ["id"],
+  "pageNum": 3,
+  "pageSize": 5
+}
+```
+
+```text
+SELECT c.id AS id FROM customer c WHERE (c.city = ?) ORDER BY id ASC LIMIT ? OFFSET ?
+[Paris, 5, 10]
+SELECT COUNT(1) FROM customer c WHERE (c.city = ?)
+[Paris]
+```
 
 [查询 DSL 参考](docs/query-dsl.md)说明了 JSON 查询字段、schema、运算符和查询限制。
 
+## 运行示例
+
+在仓库根目录先运行一次 `mvn install`。两个示例都使用 H2 内存数据库，启动时自动写入示例数据。
+
+| 示例 | 演示内容 | 在仓库根目录运行 |
+| --- | --- | --- |
+| [MyBatis](examples/mybatis-provider/) | 用 `@SelectProvider` 绑定参数，按城市分组分页并统计符合条件的分组数 | `mvn -f examples/mybatis-provider/pom.xml compile exec:java` |
+| [Spring Boot](examples/spring-boot/) | 在本机接收 `POST /query`，用 `JdbcTemplate` 执行数据查询和计数查询 | `mvn -f examples/spring-boot/pom.xml spring-boot:run` |
+
+Spring Boot 启动后，在另一个终端从仓库根目录发送[示例请求](examples/spring-boot/src/test/resources/page.json)。Windows PowerShell 请用 `curl.exe`。
+
+```sh
+curl -H "Content-Type: application/json" --data-binary "@examples/spring-boot/src/test/resources/page.json" http://127.0.0.1:8080/query
+```
+
 ## 安装和引入 SDK
 
-运行 `mvn clean install`，将 SDK 的 JAR 和 POM 安装到本地 Maven 仓库。在使用同一本地仓库的 Maven 项目中添加以下依赖。Maven 会自动解析传递依赖中的 JSON 和 YAML 解析器。
+从源码接入时，在仓库根目录运行 `mvn clean install`，然后在使用同一本地仓库的 Maven 项目中添加以下依赖。Maven 会自动解析传递依赖中的 JSON 和 YAML 解析器。
 
 ```xml
 <dependency>
@@ -30,7 +65,7 @@ JSON Query to SQL 是一个 Java 8+ SDK，用于将结构化 JSON 查询编译�
 | `extension` | 自定义运算符、指标、拦截器、条件扩展和方言 |
 | `integration` | 通过公开 API 编译查询、验证共用约束，以及通过 JDBC 在 H2 中执行 SQL |
 
-运行 `mvn verify` 检查整个 SDK 的行覆盖率和分支覆盖率是否均达到 90%。JaCoCo 将 HTML 报告写入 `target/site/jacoco/index.html`。GitHub Actions 在 Java 8 和 Java 21 上运行默认测试，并用 Java 21 对 MySQL 8.4 运行 MySQL 集成测试。
+运行 `mvn verify` 检查整个 SDK 的行覆盖率和分支覆盖率是否均达到 90%。JaCoCo 将 HTML 报告写入 `target/site/jacoco/index.html`。GitHub Actions 在 Java 8 和 Java 21 上验证 SDK 和两个示例，并用 Java 21 对 MySQL 8.4 运行集成测试。
 
 ## 数据库兼容性
 
@@ -69,7 +104,7 @@ public class QueryExample {
         DslEngine engine = DslEngine.builder().schema(schema).build();
         SqlPlan plan = engine.query("{\"table\":\"customer\",\"select\":[\"id\"],"
                 + "\"where\":{\"type\":\"compare\",\"field\":\"city\",\"op\":\"eq\",\"value\":\"Paris\"},"
-                + "\"pageNum\":3,\"pageSize\":5}");
+                + "\"orderBy\":[\"id\"],\"pageNum\":3,\"pageSize\":5}");
 
         System.out.println(plan.sql());
         System.out.println(plan.parameters());
@@ -83,13 +118,6 @@ public class QueryExample {
 
 ```sh
 mvn compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClass=QueryExample"
-```
-
-```text
-SELECT c.id AS id FROM customer c WHERE (c.city = ?) LIMIT ? OFFSET ?
-[Paris, 5, 10]
-SELECT COUNT(1) FROM customer c WHERE (c.city = ?)
-[Paris]
 ```
 
 按列表顺序将 `parameters()` 绑定到 `sql()` 的占位符。执行计数查询时，将 `countParameters()` 绑定到 `countSql()` 的占位符。将 `countMode` 设为 `NONE` 可省略计数查询。

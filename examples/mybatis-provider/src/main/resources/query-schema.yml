@@ -1,0 +1,6 @@
+tables:
+  - name: customer
+    alias: c
+    fields:
+      - {id: city, column: city, type: STRING}
+      - {id: status, column: status, type: STRING}

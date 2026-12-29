@@ -1,4 +1,4 @@
 /target/
-/examples/mybatis-provider/target/
+/examples/*/target/
 /.idea/
 *.iml

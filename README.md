@@ -2,13 +2,48 @@
 
 English | [简体中文](README.zh-CN.md)
 
-JSON Query to SQL is a Java 8+ SDK for compiling structured JSON queries into parameterized SQL. It resolves fields and relations through a caller-provided schema. Each plan provides JDBC SQL, ordered binding parameters, result-column metadata, and an optional count query for the caller to execute.
+JSON Query to SQL lets a Java 8+ application accept filters, sorting and pagination as JSON. The application defines the available fields and relationships in a schema. The SDK compiles a query into SQL and ordered parameters for your database client.
+
+For example, fetch the third page of customers in Paris, five at a time.
+
+```json
+{
+  "table": "customer",
+  "select": ["id"],
+  "where": {"type": "compare", "field": "city", "op": "eq", "value": "Paris"},
+  "orderBy": ["id"],
+  "pageNum": 3,
+  "pageSize": 5
+}
+```
+
+```text
+SELECT c.id AS id FROM customer c WHERE (c.city = ?) ORDER BY id ASC LIMIT ? OFFSET ?
+[Paris, 5, 10]
+SELECT COUNT(1) FROM customer c WHERE (c.city = ?)
+[Paris]
+```
 
 The [query reference](docs/query-dsl.md) describes the JSON fields, schema, operators, and limits.
 
+## Run the examples
+
+Run `mvn install` once at the repository root. Both examples use an in-memory H2 database and include sample data.
+
+| Example | What it demonstrates | Run from the repository root |
+| --- | --- | --- |
+| [MyBatis](examples/mybatis-provider/) | Bind parameters with `@SelectProvider`, page through groups and count matching groups. | `mvn -f examples/mybatis-provider/pom.xml compile exec:java` |
+| [Spring Boot](examples/spring-boot/) | Accept `POST /query` on localhost and execute both queries with `JdbcTemplate`. | `mvn -f examples/spring-boot/pom.xml spring-boot:run` |
+
+With Spring Boot running, send the [sample request](examples/spring-boot/src/test/resources/page.json) from a second terminal. Use `curl.exe` in Windows PowerShell.
+
+```sh
+curl -H "Content-Type: application/json" --data-binary "@examples/spring-boot/src/test/resources/page.json" http://127.0.0.1:8080/query
+```
+
 ## Install and depend on the SDK
 
-Run `mvn clean install` to install the SDK JAR and POM in your local Maven repository. Add the dependency below to a Maven project that uses the same local repository. Maven resolves the JSON and YAML parsers transitively.
+To use this checkout, run `mvn clean install` at the repository root and add the following dependency to a project using the same Maven repository. Maven resolves the JSON and YAML parsers transitively.
 
 ```xml
 <dependency>
@@ -30,7 +65,7 @@ Run `mvn test` for the default test suite or `mvn test -Dgroups=parse` to select
 | `extension` | Custom operators, metrics, interceptors, contributors, and dialects |
 | `integration` | Query compilation through the public API, shared constraints, and SQL execution on H2 via JDBC |
 
-Run `mvn verify` to enforce the 90% minimum for both line and branch coverage across the library. JaCoCo writes the HTML report to `target/site/jacoco/index.html`. GitHub Actions verifies the default suite on Java 8 and 21 and runs the MySQL profile on Java 21 against MySQL 8.4.
+Run `mvn verify` to enforce the 90% minimum for both line and branch coverage across the library. JaCoCo writes the HTML report to `target/site/jacoco/index.html`. GitHub Actions verifies the SDK and both examples on Java 8 and 21 and runs the MySQL profile on Java 21 against MySQL 8.4.
 
 ## Database compatibility
 
@@ -69,7 +104,7 @@ public class QueryExample {
         DslEngine engine = DslEngine.builder().schema(schema).build();
         SqlPlan plan = engine.query("{\"table\":\"customer\",\"select\":[\"id\"],"
                 + "\"where\":{\"type\":\"compare\",\"field\":\"city\",\"op\":\"eq\",\"value\":\"Paris\"},"
-                + "\"pageNum\":3,\"pageSize\":5}");
+                + "\"orderBy\":[\"id\"],\"pageNum\":3,\"pageSize\":5}");
 
         System.out.println(plan.sql());
         System.out.println(plan.parameters());
@@ -83,13 +118,6 @@ For a new Java 8 project, use `maven-compiler-plugin` 3.13.0 with `maven.compile
 
 ```sh
 mvn compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClass=QueryExample"
-```
-
-```text
-SELECT c.id AS id FROM customer c WHERE (c.city = ?) LIMIT ? OFFSET ?
-[Paris, 5, 10]
-SELECT COUNT(1) FROM customer c WHERE (c.city = ?)
-[Paris]
 ```
 
 Bind `parameters()` to the placeholders in `sql()` in list order. Use `countParameters()` with `countSql()` when executing the count query. Set `countMode` to `NONE` to omit the count query.

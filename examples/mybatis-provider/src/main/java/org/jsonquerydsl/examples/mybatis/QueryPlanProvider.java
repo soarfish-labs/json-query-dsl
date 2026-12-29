@@ -22,14 +22,7 @@ import java.util.Map;
 public final class QueryPlanProvider {
 
     private static final String PARAMS = "params";
-    private static final QuerySchema SCHEMA = YamlQuerySchema.fromYaml(
-            "tables:\n"
-                    + "  - name: customer\n"
-                    + "    alias: c\n"
-                    + "    fields:\n"
-                    + "      - {id: city, column: city, type: STRING}\n"
-                    + "      - {id: status, column: status, type: STRING}\n"
-    );
+    private static final QuerySchema SCHEMA = YamlQuerySchema.fromClasspath("/query-schema.yml");
 
     private QueryPlanProvider() {
     }
@@ -74,6 +67,7 @@ public final class QueryPlanProvider {
 
         @Override
         public boolean supports(FilterOperator operator) {
+            // 接管所有比较条件，避免未实现的运算符回退到 JDBC 的 ? 占位符。
             return true;
         }
 

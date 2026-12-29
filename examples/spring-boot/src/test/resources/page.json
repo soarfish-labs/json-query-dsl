@@ -1,0 +1,8 @@
+{
+  "table": "customer",
+  "select": ["id", "displayName", "city"],
+  "where": {"type": "compare", "field": "status", "op": "eq", "value": "ACTIVE"},
+  "orderBy": ["id"],
+  "pageNum": 2,
+  "pageSize": 2
+}

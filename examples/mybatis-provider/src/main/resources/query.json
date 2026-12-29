@@ -1,0 +1,10 @@
+{
+  "table": "customer",
+  "where": {"type": "compare", "field": "status", "op": "eq", "value": "ACTIVE"},
+  "groupBy": ["city"],
+  "metrics": ["record_count"],
+  "having": {"type": "compare", "field": "record_count", "op": "gte", "value": 2},
+  "orderBy": ["city"],
+  "pageNum": 2,
+  "pageSize": 1
+}
