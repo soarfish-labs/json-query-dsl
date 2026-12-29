@@ -47,7 +47,7 @@ To use this checkout, run `mvn clean install` at the repository root and add the
 
 ```xml
 <dependency>
-    <groupId>org.jsonquerydsl</groupId>
+    <groupId>io.github.soarfishlabs</groupId>
     <artifactId>json-query-to-sql</artifactId>
     <version>0.1.0</version>
 </dependency>

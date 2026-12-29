@@ -3,12 +3,12 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>org.jsonquerydsl</groupId>
+    <groupId>io.github.soarfishlabs</groupId>
     <artifactId>json-query-to-sql</artifactId>
     <version>0.1.0</version>
     <name>JSON Query to SQL</name>
     <description>A Java library that compiles structured JSON queries into parameterized SQL.</description>
-    <url>https://github.com/soarfish-labs/json-query-to-sql</url>
+    <url>https://github.com/soarfishlabs/json-query-to-sql</url>
 
     <licenses>
         <license>
@@ -20,16 +20,16 @@
 
     <developers>
         <developer>
-            <id>soarfish-labs</id>
-            <name>soarfish-labs</name>
-            <url>https://github.com/soarfish-labs</url>
+            <id>soarfishlabs</id>
+            <name>soarfishlabs</name>
+            <url>https://github.com/soarfishlabs</url>
         </developer>
     </developers>
 
     <scm>
-        <connection>scm:git:https://github.com/soarfish-labs/json-query-to-sql.git</connection>
-        <developerConnection>scm:git:ssh://git@github.com/soarfish-labs/json-query-to-sql.git</developerConnection>
-        <url>https://github.com/soarfish-labs/json-query-to-sql</url>
+        <connection>scm:git:https://github.com/soarfishlabs/json-query-to-sql.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/soarfishlabs/json-query-to-sql.git</developerConnection>
+        <url>https://github.com/soarfishlabs/json-query-to-sql</url>
     </scm>
 
     <properties>

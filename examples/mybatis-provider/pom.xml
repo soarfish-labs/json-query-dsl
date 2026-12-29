@@ -3,7 +3,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>org.jsonquerydsl.examples</groupId>
+    <groupId>io.github.soarfishlabs.examples</groupId>
     <artifactId>mybatis-provider-demo</artifactId>
     <version>0.1.0</version>
 
@@ -14,7 +14,7 @@
 
     <dependencies>
         <dependency>
-            <groupId>org.jsonquerydsl</groupId>
+            <groupId>io.github.soarfishlabs</groupId>
             <artifactId>json-query-to-sql</artifactId>
             <version>0.1.0</version>
         </dependency>

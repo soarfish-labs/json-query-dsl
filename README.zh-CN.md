@@ -47,7 +47,7 @@ curl -H "Content-Type: application/json" --data-binary "@examples/spring-boot/sr
 
 ```xml
 <dependency>
-    <groupId>org.jsonquerydsl</groupId>
+    <groupId>io.github.soarfishlabs</groupId>
     <artifactId>json-query-to-sql</artifactId>
     <version>0.1.0</version>
 </dependency>
