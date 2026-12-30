@@ -34,13 +34,6 @@
     </dependencies>
 
     <build>
-        <testSourceDirectory>java</testSourceDirectory>
-        <testResources>
-            <testResource>
-                <directory>dsl</directory>
-                <targetPath>dsl</targetPath>
-            </testResource>
-        </testResources>
         <plugins>
             <plugin>
                 <artifactId>maven-resources-plugin</artifactId>

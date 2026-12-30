@@ -52,7 +52,7 @@ implementation("io.github.soarfishlabs:json-query-to-sql:0.1.0")
 
 | 示例 | 演示内容 | 在仓库根目录运行 |
 | --- | --- | --- |
-| [DSL 和扩展](examples/README.md) | 分页、条件、关联、六种聚合和引擎扩展 | `mvn -f examples/pom.xml test` |
+| [SDK 核心用法](examples/core/) | 分页、条件、关联、六种聚合和引擎扩展 | `mvn -f examples/core/pom.xml test` |
 | [MyBatis](examples/mybatis-provider/) | 用 `@SelectProvider` 绑定参数，按城市分组分页并统计符合条件的分组数 | `mvn -f examples/mybatis-provider/pom.xml compile exec:java` |
 | [Spring Boot](examples/spring-boot/) | 在本机接收 `POST /query`，用 `JdbcTemplate` 执行数据查询和计数查询 | `mvn -f examples/spring-boot/pom.xml spring-boot:run` |
 

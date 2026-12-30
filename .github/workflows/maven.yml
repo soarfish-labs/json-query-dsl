@@ -35,7 +35,7 @@ jobs:
       - name: Verify and install the SDK
         run: bash .github/scripts/verify-maven.sh install
       - name: Run the DSL and extension examples
-        run: bash .github/scripts/verify-maven.sh -f examples/pom.xml test
+        run: bash .github/scripts/verify-maven.sh -f examples/core/pom.xml test
       - name: Verify the MyBatis example
         run: bash .github/scripts/verify-maven.sh -f examples/mybatis-provider/pom.xml verify
       - name: Verify the Spring Boot example

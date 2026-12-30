@@ -52,7 +52,7 @@ Run `mvn install` at the repository root before running any example. All example
 
 | Example | What it demonstrates | Run from the repository root |
 | --- | --- | --- |
-| [DSL and extensions](examples/README.md) | Paging, filters, joins, six aggregates and engine extensions. | `mvn -f examples/pom.xml test` |
+| [Core SDK](examples/core/) | Paging, filters, joins, six aggregates and engine extensions. | `mvn -f examples/core/pom.xml test` |
 | [MyBatis](examples/mybatis-provider/) | Bind parameters with `@SelectProvider`, page through groups and count matching groups. | `mvn -f examples/mybatis-provider/pom.xml compile exec:java` |
 | [Spring Boot](examples/spring-boot/) | Accept `POST /query` on localhost and execute both queries with `JdbcTemplate`. | `mvn -f examples/spring-boot/pom.xml spring-boot:run` |
 
