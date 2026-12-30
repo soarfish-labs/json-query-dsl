@@ -90,6 +90,25 @@ class MySqlJdbcIntegrationTest {
     }
 
     @Test
+    void computesNewMetricsWithMysqlAliases() throws SQLException {
+        SqlPlan plan = engine.query(CUSTOMER_QUERY + "\"metrics\":[\"sum:age\",\"avg:age\",\"min:city\",\"max:age\"],"
+                + "\"where\":{\"type\":\"compare\",\"field\":\"city\",\"op\":\"eq\",\"value\":\"Berlin\"}}");
+
+        try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
+            bind(statement, plan.parameters());
+            try (ResultSet rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(45L, rows.getLong("sum:age"));
+                assertEquals(0, new BigDecimal("22.5").compareTo(rows.getBigDecimal("avg:age")));
+                assertEquals("Berlin", rows.getString("min:city"));
+                assertEquals(25, rows.getInt("max:age"));
+                assertFalse(rows.next());
+            }
+        }
+        assertEquals(1L, count(plan));
+    }
+
+    @Test
     void countsGroupsAfterHavingUsesMetricExpression() {
         SqlPlan plan = engine.query(CUSTOMER_QUERY + "\"groupBy\":[\"city\"],"
                 + "\"metrics\":[\"record_count\",\"count_distinct:age\"],"

@@ -26,8 +26,9 @@ public final class MetricRegistry {
      */
     public static MetricRegistry withDefaults() {
         MetricRegistry registry = new MetricRegistry();
-        registry.register(new RecordCountMetric());
-        registry.register(new CountDistinctMetric());
+        for (AggregateMetric metric : AggregateMetric.values()) {
+            registry.register(metric);
+        }
         return registry;
     }
 
@@ -63,38 +64,5 @@ public final class MetricRegistry {
             }
         }
         throw DslErrors.unknownMetric(metric);
-    }
-
-    /**
-     * 内置：记录总数 {@code record_count}。
-     */
-    static final class RecordCountMetric implements MetricFunction {
-        @Override
-        public boolean supports(String metric) {
-            return "record_count".equals(metric);
-        }
-
-        @Override
-        public String render(String metric, ColumnResolver columns, SqlDialect dialect) {
-            return "COUNT(*)";
-        }
-    }
-
-    /**
-     * 内置：去重计数 {@code count_distinct:<字段>}。
-     */
-    static final class CountDistinctMetric implements MetricFunction {
-        private static final String PREFIX = "count_distinct:";
-
-        @Override
-        public boolean supports(String metric) {
-            return metric != null && metric.startsWith(PREFIX) && metric.length() > PREFIX.length();
-        }
-
-        @Override
-        public String render(String metric, ColumnResolver columns, SqlDialect dialect) {
-            String field = metric.substring(PREFIX.length());
-            return "COUNT(DISTINCT " + columns.columnRef(field) + ")";
-        }
     }
 }

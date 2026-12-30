@@ -1,5 +1,6 @@
 package org.jsonquerydsl.compile.spi;
 
+import org.jsonquerydsl.ast.FieldType;
 import org.jsonquerydsl.ast.PageWindow;
 import org.jsonquerydsl.compile.CompileContext;
 import org.jsonquerydsl.schema.JoinType;
@@ -56,6 +57,20 @@ public interface SqlDialect {
     }
 
     /**
+     * 未指定排序时，返回分页语法要求的 ORDER BY 子句（含前导空格）。
+     */
+    default String defaultOrderBy() {
+        return "";
+    }
+
+    /**
+     * 渲染已通过类型校验的 SUM、AVG、MIN 或 MAX。列引用已由编译器限定和引用。
+     */
+    default String renderAggregate(String function, String column, FieldType type) {
+        return function + "(" + column + ")";
+    }
+
+    /**
      * 默认分页渲染使用的子句，含两个位置占位符（先 LIMIT 后 OFFSET）。
      */
     String paginationClause();
@@ -87,6 +102,13 @@ public interface SqlDialect {
      */
     default String countDerivedExpression() {
         return "1";
+    }
+
+    /**
+     * 返回计数子查询的投影。无分组时保留聚合表达式，使空输入仍可产生一行。
+     */
+    default String countSubqueryProjection(boolean grouped) {
+        return grouped ? countDerivedExpression() : countExpression();
     }
 
     /**
