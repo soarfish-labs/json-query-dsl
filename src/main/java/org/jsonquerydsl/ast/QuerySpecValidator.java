@@ -1,6 +1,8 @@
 package org.jsonquerydsl.ast;
 
+import org.jsonquerydsl.error.DslAssert;
 import org.jsonquerydsl.error.DslErrors;
+import org.jsonquerydsl.error.DslMessages;
 import org.jsonquerydsl.internal.BuiltinOperator;
 import org.jsonquerydsl.internal.KeyPath;
 import org.jsonquerydsl.internal.QueryKeys;
@@ -28,6 +30,19 @@ public final class QuerySpecValidator {
     public static void validate(QuerySpec spec, QueryLimits limits) {
         checkRequiredText(QueryKeys.QUERY_PATH, QueryKeys.TABLE, spec.table());
         validateListLimits(spec, limits);
+        checkClauses(spec);
+    }
+
+    /**
+     * 构建阶段校验查询结构，列表上限由编译时使用的引擎决定。
+     */
+    static void validateStructure(QuerySpec spec) {
+        checkRequiredText(QueryKeys.QUERY_PATH, QueryKeys.TABLE, spec.table());
+        checkClauses(spec);
+        validateAggregation(spec);
+    }
+
+    private static void checkClauses(QuerySpec spec) {
         checkReferences(QueryKeys.SELECT_PATH, spec.select());
         checkJoins(spec.joins());
         checkReferences(QueryKeys.GROUP_BY_PATH, spec.groupBy());
@@ -41,6 +56,15 @@ public final class QuerySpecValidator {
         if (spec.having() != null) {
             checkCondition(spec.having(), QueryKeys.HAVING_PATH, 1, false);
         }
+    }
+
+    /**
+     * 分组和聚合后过滤都需要至少一个指标。
+     */
+    public static void validateAggregation(QuerySpec spec) {
+        boolean aggregated = !spec.metrics().isEmpty();
+        DslAssert.isTrue(aggregated || spec.groupBy().isEmpty(), DslMessages.GROUP_BY_REQUIRES_METRICS);
+        DslAssert.isTrue(aggregated || spec.having() == null, DslMessages.HAVING_REQUIRES_METRICS);
     }
 
     /**

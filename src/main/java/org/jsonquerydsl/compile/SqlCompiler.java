@@ -1,7 +1,6 @@
 package org.jsonquerydsl.compile;
 
 import org.jsonquerydsl.ast.FilterNode;
-import org.jsonquerydsl.ast.FilterOperator;
 import org.jsonquerydsl.ast.JoinSpec;
 import org.jsonquerydsl.ast.OrderSpec;
 import org.jsonquerydsl.ast.PageWindow;
@@ -46,8 +45,6 @@ import java.util.function.Function;
  * 方言、指标、运算符渲染、强制条件和编译拦截均由扩展点提供。
  */
 public final class SqlCompiler {
-
-    private static final FilterOperator EQ = new FilterOperator(BuiltinOperator.EQ.symbol(), BuiltinOperator.EQ.arity());
 
     private final QuerySchema schema;
     private final SqlDialect dialect;
@@ -109,9 +106,8 @@ public final class SqlCompiler {
 
     private SqlPlan doCompile(QuerySpec spec) {
         TableSchema table = requireTable(spec.table());
+        QuerySpecValidator.validateAggregation(spec);
         boolean aggregated = !spec.metrics().isEmpty();
-        DslAssert.isTrue(aggregated || spec.groupBy().isEmpty(), DslMessages.GROUP_BY_REQUIRES_METRICS);
-        DslAssert.isTrue(aggregated || spec.having() == null, DslMessages.HAVING_REQUIRES_METRICS);
 
         CompileContext joins = new CompileContext();
         Scope main = buildScope(table, spec.joins(), joins);
@@ -219,7 +215,8 @@ public final class SqlCompiler {
         for (RelationCondition condition : conditions) {
             String right = qualify(target, condition.toColumn());
             if (condition.isFixed()) {
-                FilterNode comparison = FilterNode.compare(condition.toColumn(), EQ, condition.value());
+                FilterNode comparison = FilterNode.compare(condition.toColumn(), BuiltinOperator.EQ.operator(),
+                        condition.value());
                 predicates.add(renderCompare(comparison, right, ctx, true));
             } else {
                 String left = qualify(source, condition.fromColumn());

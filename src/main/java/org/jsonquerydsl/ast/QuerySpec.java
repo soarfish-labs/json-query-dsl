@@ -61,6 +61,27 @@ public class QuerySpec {
     private Integer pageNum;
     private Integer pageSize;
 
+    /**
+     * 校验查询结构并复制可变列表和条件树，绑定值保留原对象。
+     * 列表上限、字段和方言由引擎在编译时校验。
+     */
+    public QuerySpec snapshot() {
+        QuerySpecValidator.validateStructure(this);
+        QuerySpec copy = new QuerySpec();
+        copy.table = table;
+        copy.countMode = countMode;
+        copy.select.addAll(select);
+        copy.joins.addAll(joins);
+        copy.groupBy.addAll(groupBy);
+        copy.metrics.addAll(metrics);
+        copy.orderBy.addAll(orderBy);
+        copy.where = where == null ? null : where.copy();
+        copy.having = having == null ? null : having.copy();
+        copy.pageNum = pageNum;
+        copy.pageSize = pageSize;
+        return copy;
+    }
+
     public String table() {
         return table;
     }
