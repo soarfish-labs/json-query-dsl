@@ -373,6 +373,10 @@ public final class DslMessages {
      */
     public static final String SCHEMA_RELATION_FIELD_REQUIRED = "Relation \"%s\" requires %s.";
     /**
+     * 关系条件缺失或格式错误。
+     */
+    static final String RELATION_CONDITION_INVALID = "Invalid relation condition at %s: %s";
+    /**
      * 默认连接类型不合法。
      */
     public static final String SCHEMA_JOIN_TYPE_INVALID = "Relation \"%s\" has invalid defaultJoin \"%s\".";

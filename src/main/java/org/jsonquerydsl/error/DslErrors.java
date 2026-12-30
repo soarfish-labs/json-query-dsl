@@ -397,6 +397,13 @@ public final class DslErrors {
         return invalid(DslMessages.SCHEMA_RELATION_FIELD_REQUIRED, relation, field);
     }
 
+    /**
+     * 指出关系条件的配置位置和失败原因。
+     */
+    public static IllegalArgumentException invalidRelationCondition(String path, String reason) {
+        return invalid(DslMessages.RELATION_CONDITION_INVALID, path, reason);
+    }
+
     public static IllegalArgumentException invalidSchemaCardinality(String relation, String value, IllegalArgumentException cause) {
         return wrap(cause, DslMessages.SCHEMA_CARDINALITY_INVALID, relation, value);
     }

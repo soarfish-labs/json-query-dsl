@@ -4,10 +4,12 @@ import org.jsonquerydsl.ast.FieldType;
 import org.jsonquerydsl.error.DslAssert;
 import org.jsonquerydsl.error.DslErrors;
 import org.jsonquerydsl.error.DslMessages;
+import org.jsonquerydsl.internal.RelationConditions;
 import org.jsonquerydsl.schema.Cardinality;
 import org.jsonquerydsl.schema.FieldSchema;
 import org.jsonquerydsl.schema.JoinType;
 import org.jsonquerydsl.schema.QuerySchema;
+import org.jsonquerydsl.schema.RelationCondition;
 import org.jsonquerydsl.schema.RelationSchema;
 import org.jsonquerydsl.schema.TableSchema;
 import org.jsonquerydsl.schema.memory.InMemoryFieldSchema;
@@ -18,6 +20,11 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.nodes.MappingNode;
+import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.NodeTuple;
+import org.yaml.snakeyaml.nodes.ScalarNode;
+import org.yaml.snakeyaml.nodes.Tag;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,8 +46,10 @@ final class YamlSchemaParser {
     private static final List<String> SCHEMA_KEYS = Arrays.asList("tables", "relations");
     private static final List<String> TABLE_KEYS = Arrays.asList("name", "alias", "fields");
     private static final List<String> FIELD_KEYS = Arrays.asList("id", "column", "type", "queryable", "returnable");
-    private static final List<String> RELATION_KEYS =
-            Arrays.asList("id", "fromTable", "toTable", "fromColumn", "toColumn", "cardinality", "defaultJoin");
+    private static final List<String> RELATION_KEYS = Arrays.asList(
+            "id", "fromTable", "toTable", "fromColumn", "toColumn", "on", "cardinality", "defaultJoin"
+    );
+    private static final List<String> CONDITION_KEYS = Arrays.asList("fromColumn", "toColumn", "op", "value");
 
     private YamlSchemaParser() {
     }
@@ -60,10 +69,30 @@ final class YamlSchemaParser {
         try {
             LoaderOptions options = new LoaderOptions();
             options.setAllowDuplicateKeys(false);
-            return new Yaml(new SafeConstructor(options)).load(yaml);
+            SafeConstructor constructor = new SafeConstructor(options) {
+                @Override
+                protected void flattenMapping(MappingNode node) {
+                    node.getValue().replaceAll(YamlSchemaParser::normalizeOnKey);
+                    super.flattenMapping(node);
+                }
+            };
+            return new Yaml(constructor).load(yaml);
         } catch (YAMLException ex) {
             throw DslErrors.yamlParseFailed(ex);
         }
+    }
+
+    /**
+     * YAML 1.1 将 on 识别为布尔值。查重前只替换映射键，保留值及其锚点的类型。
+     */
+    private static NodeTuple normalizeOnKey(NodeTuple entry) {
+        Node key = entry.getKeyNode();
+        if (key instanceof ScalarNode && Tag.BOOL.equals(key.getTag()) && "on".equals(((ScalarNode) key).getValue())) {
+            ScalarNode text = new ScalarNode(Tag.STR, "on", key.getStartMark(), key.getEndMark(),
+                    ((ScalarNode) key).getScalarStyle());
+            return new NodeTuple(text, entry.getValueNode());
+        }
+        return entry;
     }
 
     private static Map<String, TableSchema> parseTables(List<?> nodes) {
@@ -146,12 +175,58 @@ final class YamlSchemaParser {
         String id = requireText(relation.get("id"), path + ".id", missingId);
         String fromTable = requireRelationField(relation, path, id, "fromTable");
         String toTable = requireRelationField(relation, path, id, "toTable");
-        String fromColumn = requireRelationField(relation, path, id, "fromColumn");
-        String toColumn = requireRelationField(relation, path, id, "toColumn");
+        List<RelationCondition> on = parseConditions(relation, path, id);
 
         Cardinality cardinality = parseCardinality(id, text(relation.get("cardinality"), path + ".cardinality"));
         JoinType defaultJoin = parseJoin(id, text(relation.get("defaultJoin"), path + ".defaultJoin"));
-        return new InMemoryRelationSchema(id, fromTable, toTable, fromColumn, toColumn, cardinality, defaultJoin);
+        return new InMemoryRelationSchema(id, fromTable, toTable, on, cardinality, defaultJoin);
+    }
+
+    private static List<RelationCondition> parseConditions(Map<?, ?> relation, String path, String id) {
+        if (!relation.containsKey("on")) {
+            String fromColumn = requireRelationField(relation, path, id, "fromColumn");
+            String toColumn = requireRelationField(relation, path, id, "toColumn");
+            return Collections.singletonList(RelationCondition.columns(fromColumn, toColumn));
+        }
+
+        String onPath = path + ".on";
+        if (relation.containsKey("fromColumn") || relation.containsKey("toColumn")) {
+            throw DslErrors.invalidRelationCondition(onPath, "Do not mix on with top-level fromColumn or toColumn.");
+        }
+        List<?> nodes = list(relation.get("on"), onPath);
+        List<RelationCondition> conditions = new ArrayList<>();
+        for (int i = 0; i < nodes.size(); i++) {
+            conditions.add(parseCondition(nodes.get(i), onPath + "[" + i + "]"));
+        }
+        RelationConditions.requireKey(onPath, conditions);
+        return conditions;
+    }
+
+    private static RelationCondition parseCondition(Object node, String path) {
+        Map<?, ?> condition = requireMap(node, () -> DslErrors.schemaInvalidValueType(path, "a mapping"));
+        rejectUnknownKeys(condition, path, CONDITION_KEYS);
+        if (condition.containsKey("op") && !"eq".equalsIgnoreCase(text(condition.get("op"), path + ".op"))) {
+            throw DslErrors.invalidRelationCondition(path + ".op", "Only eq is supported.");
+        }
+        if (condition.containsKey("fromColumn") == condition.containsKey("value")) {
+            throw DslErrors.invalidRelationCondition(path, "Expected exactly one of fromColumn or value.");
+        }
+
+        String toColumn = conditionColumn(condition, path, "toColumn");
+        if (condition.containsKey("fromColumn")) {
+            return RelationCondition.columns(conditionColumn(condition, path, "fromColumn"), toColumn);
+        }
+        Object value = condition.get("value");
+        if (!(value instanceof String || value instanceof Number || value instanceof Boolean)) {
+            throw DslErrors.schemaInvalidValueType(path + ".value", "a string, number or boolean");
+        }
+        return RelationCondition.fixed(toColumn, value);
+    }
+
+    private static String conditionColumn(Map<?, ?> condition, String path, String key) {
+        String columnPath = path + "." + key;
+        return requireText(condition.get(key), columnPath,
+                () -> DslErrors.invalidRelationCondition(columnPath, "Expected a non-blank column name."));
     }
 
     private static Cardinality parseCardinality(String relationId, String raw) {

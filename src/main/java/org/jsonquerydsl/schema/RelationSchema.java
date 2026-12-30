@@ -1,5 +1,8 @@
 package org.jsonquerydsl.schema;
 
+import java.util.Collections;
+import java.util.List;
+
 /**
  * 表关系的连接列、基数和默认连接类型。
  */
@@ -21,14 +24,21 @@ public interface RelationSchema {
     String toTable();
 
     /**
-     * 起始侧连接列。
+     * 首个列对的起始列。完整关联条件见 {@link #on()}。
      */
     String fromColumn();
 
     /**
-     * 目标侧连接列。
+     * 首个列对的目标列。完整关联条件见 {@link #on()}。
      */
     String toColumn();
+
+    /**
+     * 按声明顺序以 AND 连接的条件，至少包含一个列对。默认适配已有的单列实现。
+     */
+    default List<RelationCondition> on() {
+        return Collections.singletonList(RelationCondition.columns(fromColumn(), toColumn()));
+    }
 
     /**
      * 关系基数。
