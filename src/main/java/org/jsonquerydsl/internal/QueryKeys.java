@@ -62,6 +62,13 @@ public final class QueryKeys {
     }
 
     /**
+     * 去掉 Java 查询标识符两端的空白，保留 null 供缺省值处理或必填校验。
+     */
+    public static String trimReference(String reference) {
+        return reference == null ? null : reference.trim();
+    }
+
+    /**
      * 按声明顺序构造只读键集。
      */
     private static Set<String> keys(String... names) {

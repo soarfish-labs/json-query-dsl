@@ -1,5 +1,6 @@
 package org.jsonquerydsl.internal;
 
+import org.jsonquerydsl.ast.FilterOperator;
 import org.jsonquerydsl.ast.OperatorArity;
 
 import java.util.Collections;
@@ -29,17 +30,15 @@ public enum BuiltinOperator {
     static {
         Map<String, BuiltinOperator> operators = new HashMap<>();
         for (BuiltinOperator operator : values()) {
-            operators.put(operator.symbol, operator);
+            operators.put(operator.symbol(), operator);
         }
         BY_SYMBOL = Collections.unmodifiableMap(operators);
     }
 
-    private final String symbol;
-    private final OperatorArity arity;
+    private final FilterOperator operator;
 
     BuiltinOperator(String symbol, OperatorArity arity) {
-        this.symbol = symbol;
-        this.arity = arity;
+        this.operator = new FilterOperator(symbol, arity);
     }
 
     /**
@@ -50,10 +49,17 @@ public enum BuiltinOperator {
     }
 
     public String symbol() {
-        return symbol;
+        return operator.symbol();
     }
 
     public OperatorArity arity() {
-        return arity;
+        return operator.arity();
+    }
+
+    /**
+     * JSON 解析与 Java 条件构造共用的不可变运算符。
+     */
+    public FilterOperator operator() {
+        return operator;
     }
 }

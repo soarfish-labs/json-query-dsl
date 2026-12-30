@@ -29,8 +29,8 @@ public final class OperatorRegistry {
      */
     public static OperatorRegistry withDefaults() {
         OperatorRegistry registry = new OperatorRegistry();
-        for (BuiltinOperator operator : BuiltinOperator.values()) {
-            registry.register(new FilterOperator(operator.symbol(), operator.arity()));
+        for (BuiltinOperator builtin : BuiltinOperator.values()) {
+            registry.register(builtin.operator());
         }
         return registry;
     }

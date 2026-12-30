@@ -20,6 +20,37 @@ Pass one JSON object to `DslEngine.query`. The default parser rejects unknown ke
 
 Set `orderBy` with a unique tie-breaker when you need consistent pages.
 
+## Java query builder
+
+Use `QueryBuilder.from(table)` to build a `QuerySpec` directly. The [runnable Java example](../examples/core/src/test/java/org/jsonquerydsl/examples/DslTest.java#L47) pages through a left join. The following query finds cities with at least two customers. With the [example data](../examples/core/src/test/resources/dsl/data.sql), it returns Shanghai with a count of 2.
+
+```java
+import org.jsonquerydsl.QueryBuilder;
+import org.jsonquerydsl.ast.QuerySpec;
+import org.jsonquerydsl.compile.SqlPlan;
+
+import static org.jsonquerydsl.Conditions.gte;
+import static org.jsonquerydsl.Conditions.isNotNull;
+
+String count = "record_count";
+QuerySpec query = QueryBuilder.from("customer")
+        .where(isNotNull("city"))
+        .groupBy("city")
+        .metrics(count)
+        .having(gte(count, 2))
+        .orderByDesc(count)
+        .orderByAsc("city")
+        .page(1, 20)
+        .build();
+SqlPlan plan = engine.compile(query);
+```
+
+- Calls to `select`, `groupBy`, `metrics`, `orderByAsc` and `orderByDesc` append entries in order. Repeated `where` or `having` calls combine with `AND`. Use `Conditions.or` to group alternatives.
+- `Conditions` provides `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `in`, `notIn`, `between`, `isNull`, `isNotNull`, `and`, `or`, `not` and `exists`. Pass a collection or individual values to `in` and `notIn`. Custom operators can supply a `FilterNode` directly.
+- `join(relation)` uses the schema's default join type. `leftJoin`, `innerJoin`, `rightJoin` and `fullJoin` take a relation and an optional alias. For an earlier join aliased as `p`, use `join("refunds", "r", "p", JoinType.INNER)` with `org.jsonquerydsl.schema.JoinType`.
+- `page(number, size)` takes positive integers and replaces the previous page. Use `withoutCount()` to skip the count query.
+- `build()` checks the structure and returns independent lists and condition trees. Bound Java objects retain their original types and references. `engine.compile(query)` applies the engine's list limits, schema, dialect and compilation extensions. JSON parsing hooks and scalar coercion do not run.
+
 ## Joins
 
 - Set `relation` to a relation ID from the schema. The schema defines the [matching conditions](#relation-conditions) for both joins and `exists`.

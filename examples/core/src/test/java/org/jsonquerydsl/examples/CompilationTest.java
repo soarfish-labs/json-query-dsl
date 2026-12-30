@@ -2,9 +2,6 @@ package org.jsonquerydsl.examples;
 
 import org.jsonquerydsl.DslEngine;
 import org.jsonquerydsl.ast.FieldType;
-import org.jsonquerydsl.ast.FilterNode;
-import org.jsonquerydsl.ast.FilterOperator;
-import org.jsonquerydsl.ast.OperatorArity;
 import org.jsonquerydsl.ast.QuerySpec;
 import org.jsonquerydsl.compile.SqlPlan;
 import org.jsonquerydsl.compile.spi.ClauseContributor;
@@ -20,6 +17,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.jsonquerydsl.Conditions.eq;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -64,9 +62,8 @@ class CompilationTest {
      */
     @Test
     void customerFilters() throws SQLException {
-        FilterOperator eq = new FilterOperator("eq", OperatorArity.SCALAR);
         PredicateContributor active = (spec, table) -> "customer".equals(table.name())
-                ? Collections.singletonList(FilterNode.compare("status", eq, "ACTIVE"))
+                ? Collections.singletonList(eq("status", "ACTIVE"))
                 : Collections.emptyList();
         ClauseContributor nameLength = (spec, table, ctx) -> "customer".equals(table.name())
                 ? "CHAR_LENGTH(c.display_name) >= " + ctx.bind(3) : null;

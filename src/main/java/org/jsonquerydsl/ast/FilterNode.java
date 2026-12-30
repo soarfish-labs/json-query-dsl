@@ -121,6 +121,20 @@ public final class FilterNode {
     }
 
     /**
+     * 复制条件树和取值列表，保留每个绑定值的 Java 类型和对象引用。
+     */
+    FilterNode copy() {
+        if (kind == Kind.COMPARE) {
+            return values == null ? this : compareList(field, operator, new ArrayList<>(values));
+        }
+        List<FilterNode> copies = new ArrayList<>(children.size());
+        for (FilterNode child : children) {
+            copies.add(child.copy());
+        }
+        return new FilterNode(kind, copies, operator, field, value, null, relation);
+    }
+
+    /**
      * 优先返回非空值列表。仅提供标量时返回单元素列表。缺少取值时返回空列表。
      */
     public List<Object> effectiveValues() {

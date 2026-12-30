@@ -24,11 +24,11 @@ SELECT COUNT(1) FROM customer c WHERE (c.city = ?)
 [Paris]
 ```
 
-[查询 DSL 参考](docs/query-dsl.md)说明了 JSON 查询字段、schema、运算符和查询限制。
+[查询 DSL 参考](docs/query-dsl.md)说明了 JSON 查询字段、schema、运算符和查询限制。也可以用 [Java 链式查询](examples/core/README.md#java-链式查询)构造 `QuerySpec`，再调用 `engine.compile(query)`。
 
 ## 引入 SDK
 
-要试用 PostgreSQL、Oracle、SQL Server 方言和内置的 `sum`、`avg`、`min`、`max` 指标，请在仓库根目录运行 `mvn install`，并在自己的 Maven 项目中使用 `0.2.0-SNAPSHOT`。
+要试用 `QueryBuilder`、多列关联、PostgreSQL、Oracle、SQL Server 方言和新增聚合指标，请在仓库根目录运行 `mvn install`，并在自己的 Maven 项目中使用 `0.2.0-SNAPSHOT`。
 
 在项目的 `pom.xml` 中添加 [JSON Query to SQL 0.1.0](https://central.sonatype.com/artifact/io.github.soarfishlabs/json-query-to-sql/0.1.0) 依赖。Maven 会自动下载 SDK 和所需的 JSON、YAML 解析器。
 
@@ -52,7 +52,7 @@ implementation("io.github.soarfishlabs:json-query-to-sql:0.1.0")
 
 | 示例 | 演示内容 | 在仓库根目录运行 |
 | --- | --- | --- |
-| [SDK 核心用法](examples/core/) | 分页、条件、关联、六种聚合和引擎扩展 | `mvn -f examples/core/pom.xml test` |
+| [SDK 核心用法](examples/core/) | JSON 与 Java 链式查询、分页、条件、关联、六种聚合和引擎扩展 | `mvn -f examples/core/pom.xml test` |
 | [MyBatis](examples/mybatis-provider/) | 用 `@SelectProvider` 绑定参数，按城市分组分页并统计符合条件的分组数 | `mvn -f examples/mybatis-provider/pom.xml compile exec:java` |
 | [Spring Boot](examples/spring-boot/) | 在本机接收 `POST /query`，用 `JdbcTemplate` 执行数据查询和计数查询 | `mvn -f examples/spring-boot/pom.xml spring-boot:run` |
 
