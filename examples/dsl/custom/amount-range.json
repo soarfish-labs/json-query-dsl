@@ -1,0 +1,4 @@
+{
+  "table": "purchase",
+  "metrics": ["amount_range"]
+}

@@ -1,0 +1,13 @@
+{
+  "table": "purchase",
+  "select": ["id", "amount"],
+  "where": {
+    "type": "and",
+    "items": [
+      {"type": "compare", "field": "customerId", "op": "in", "values": [1, 2]},
+      {"type": "compare", "field": "id", "op": "not_in", "values": [102]},
+      {"type": "compare", "field": "amount", "op": "between", "values": [80, 150]}
+    ]
+  },
+  "orderBy": ["id"]
+}

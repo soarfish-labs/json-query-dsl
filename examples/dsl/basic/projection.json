@@ -1,0 +1,5 @@
+{
+  "table": "customer",
+  "select": ["id", "displayName"],
+  "orderBy": ["id"]
+}

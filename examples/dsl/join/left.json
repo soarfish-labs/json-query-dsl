@@ -1,0 +1,6 @@
+{
+  "table": "customer",
+  "joins": [{"relation": "purchases", "type": "LEFT"}],
+  "select": ["id", "purchases.id"],
+  "orderBy": ["id", "purchases.id"]
+}

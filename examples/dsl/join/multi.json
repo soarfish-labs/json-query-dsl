@@ -1,0 +1,9 @@
+{
+  "table": "customer",
+  "joins": [
+    {"relation": "purchases", "alias": "p", "type": "INNER"},
+    {"relation": "refunds", "from": "p", "alias": "r", "type": "INNER"}
+  ],
+  "select": ["id", "p.id", "r.amount"],
+  "orderBy": ["r.id"]
+}

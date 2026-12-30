@@ -1,0 +1,6 @@
+{
+  "table": "purchase",
+  "joins": [{"relation": "refunds", "alias": "r", "type": "RIGHT"}],
+  "select": ["r.id", "r.purchaseId"],
+  "where": {"type": "compare", "field": "id", "op": "is_null"}
+}

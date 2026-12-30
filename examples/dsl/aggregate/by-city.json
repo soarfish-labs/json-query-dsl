@@ -1,0 +1,15 @@
+{
+  "table": "customer",
+  "joins": [{"relation": "purchases", "alias": "p", "type": "INNER"}],
+  "where": {
+    "type": "and",
+    "items": [
+      {"type": "compare", "field": "city", "op": "is_not_null"},
+      {"type": "compare", "field": "p.status", "op": "eq", "value": "PAID"}
+    ]
+  },
+  "groupBy": ["city"],
+  "metrics": ["sum:p.amount"],
+  "having": {"type": "compare", "field": "sum:p.amount", "op": "gt", "value": 200},
+  "orderBy": ["sum:p.amount DESC", "city"]
+}

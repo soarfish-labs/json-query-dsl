@@ -1,0 +1,32 @@
+tables:
+  - name: customer
+    alias: c
+    fields:
+      - {id: id, column: id, type: INTEGER}
+      - {id: displayName, column: display_name, type: STRING}
+      - {id: city, column: city, type: STRING}
+      - {id: status, column: status, type: STRING}
+  - name: purchase
+    alias: p
+    fields:
+      - {id: id, column: id, type: INTEGER}
+      - {id: customerId, column: customer_id, type: INTEGER}
+      - {id: amount, column: amount, type: DECIMAL}
+      - {id: status, column: status, type: STRING}
+  - name: refund
+    alias: r
+    fields:
+      - {id: id, column: id, type: INTEGER}
+      - {id: purchaseId, column: purchase_id, type: INTEGER}
+      - {id: amount, column: amount, type: DECIMAL}
+relations:
+  - id: purchases
+    fromTable: customer
+    toTable: purchase
+    fromColumn: id
+    toColumn: customer_id
+  - id: refunds
+    fromTable: purchase
+    toTable: refund
+    fromColumn: id
+    toColumn: purchase_id

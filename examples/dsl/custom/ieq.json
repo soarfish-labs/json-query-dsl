@@ -1,0 +1,6 @@
+{
+  "table": "customer",
+  "select": ["id"],
+  "where": {"type": "compare", "field": "city", "op": "ieq", "value": " shanghai "},
+  "orderBy": ["id"]
+}

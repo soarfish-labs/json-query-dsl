@@ -82,19 +82,40 @@ The compiler groups predicates returned by a `ClauseContributor` before combinin
 
 ## Metrics
 
-`record_count` counts rows. `count_distinct:<fieldId>` counts distinct non-null field values. When `groupBy` is empty, the metrics aggregate the filtered rows into one result row before any `having` filter.
+Use lowercase metric names. Field IDs can refer to the root table or a join, such as `sum:p.amount` for the join alias `p`.
+
+| Metric | Accepted field types | Result |
+| --- | --- | --- |
+| `record_count` | No field | Number of rows |
+| `count_distinct:<fieldId>` | Any | Number of distinct non-null values |
+| `sum:<fieldId>` | `INTEGER`, `DECIMAL` | Sum, reported as `DECIMAL` |
+| `avg:<fieldId>` | `INTEGER`, `DECIMAL` | Average, reported as `DECIMAL` |
+| `min:<fieldId>`, `max:<fieldId>` | `INTEGER`, `DECIMAL`, `STRING`, `DATE`, `TIMESTAMP` | Minimum or maximum, with the source field's type |
+
+The compiler checks the source field type and requires a returnable field for `sum`, `avg`, `min`, and `max`. These functions ignore null inputs and return SQL `NULL` when no non-null input is available. Types in `SqlPlan.columns()` are logical types. The database and JDBC driver determine the concrete numeric precision and Java value type.
+
+When `groupBy` is empty, the metrics aggregate the filtered rows into one result row before any `having` filter. For a grouped query, the count statement counts the groups remaining after `having` and before pagination.
 
 Use the complete metric name in `having` and `orderBy`.
 
-Custom metrics can declare the type reported in `SqlPlan.columns()` through `MetricFunction.resultType`. The default is `DECIMAL`.
+Type checks apply to the metric's source field. The default parser keeps JSON strings as strings, including dates. For a typed date comparison, set a `java.sql.Date` or `java.sql.Timestamp` value in a `QuerySpec` and compile it. For example, to filter groups by the earliest date, use the following code with a `DATE` field named `joined`.
+
+```java
+QuerySpec spec = engine.parse("{\"table\":\"customer\",\"groupBy\":[\"city\"],\"metrics\":[\"min:joined\"]}");
+spec.setHaving(FilterNode.compare("min:joined", new FilterOperator("gt", OperatorArity.SCALAR),
+        java.sql.Date.valueOf("2023-01-01")));
+SqlPlan plan = engine.compile(spec);
+```
+
+Built-in metrics are registered first. Use distinct names for custom metrics. The default `MetricFunction.resultType` is `DECIMAL`. Override the two-argument overload to derive a result type from `ColumnResolver.fieldSchema(fieldId)`.
 
 ```json
 {
   "table": "customer",
   "groupBy": ["city"],
-  "metrics": ["count_distinct:id"],
-  "having": {"type": "compare", "field": "count_distinct:id", "op": "gt", "value": 1},
-  "orderBy": ["count_distinct:id DESC", "city"]
+  "metrics": ["record_count", "avg:age", "min:age", "max:age"],
+  "having": {"type": "compare", "field": "avg:age", "op": "gt", "value": 18},
+  "orderBy": ["avg:age DESC", "city"]
 }
 ```
 
@@ -102,7 +123,7 @@ Custom metrics can declare the type reported in `SqlPlan.columns()` through `Met
 
 - List tables under `tables`. Each table supplies a physical `name`, an optional SQL `alias` that defaults to the name, and a `fields` array.
 - Define each field with a logical `id`, a physical `column`, and a `type`. Types are `STRING`, `INTEGER`, `DECIMAL`, `DATE`, `TIMESTAMP`, and `BOOLEAN`.
-- Use `queryable: false` to exclude a field from direct row filters, grouping, and sorting. Use `returnable: false` to exclude it from projections. Both flags default to `true`.
+- Use `queryable: false` to exclude a field from direct row filters, grouping, and sorting. Use `returnable: false` to exclude it from projections, grouping, and `sum`, `avg`, `min`, and `max`. Both flags default to `true`. Neither flag restricts the source of `count_distinct` or a custom metric by default.
 - List relation definitions under `relations`. Each relation supplies `id`, `fromTable`, `toTable`, `fromColumn`, and `toColumn`. Optional `cardinality` defaults to `ONE_TO_MANY` and also accepts `ONE_TO_ONE` and `MANY_TO_ONE`. Optional `defaultJoin` defaults to `LEFT` and applies when a programmatic join leaves its type unset.
 - Use the supported YAML keys and collection shapes. The loader rejects unknown keys, duplicate mapping keys, and invalid value types.
 - Use unique table names, field IDs within each table, and relation IDs. A relation's `fromTable` and `toTable` must name tables declared in the same schema.
@@ -146,8 +167,26 @@ The engine checks these limits when parsing JSON text or a `Map<String, Object>`
 | JSON length | At most 32,768 characters. |
 | Joins | At most 4 per query. |
 | Condition depth | At most 8 levels, including conditions nested in `exists`. |
-| Bound values | At most 1,000 parameters in the main plan, including `LIMIT` and `OFFSET`. |
+| Bound values | At most 1,000 parameters in the main plan, including the page size and offset. |
 | Page size and number | Capped at 200 rows per page and page number 100,000. The plan reports the effective page and any page-size truncation through `pageNote()`. |
 | Page offset | An offset above 100,000 is rejected. |
 
 Use `PreparedStatement.setObject(i + 1, parameters.get(i))` for each parameter in order. Bind `plan.parameters()` to `plan.sql()` and `plan.countParameters()` to `plan.countSql()` when the latter is present. The count statement leaves out both the page size and the offset.
+
+## SQL dialects
+
+Pass a dialect from `org.jsonquerydsl.compile` to the builder, for example `DslEngine.builder().schema(schema).dialect(new PostgreSqlDialect()).build()`.
+
+| Dialect | Identifier quoting | Pagination parameters in order | FULL JOIN |
+| --- | --- | --- | --- |
+| `AnsiSqlDialect` (default, H2) | Double quotes when needed | Page size, offset | No |
+| `MySqlDialect` | Backticks | Page size, offset | No |
+| `PostgreSqlDialect` | Double quotes | Page size, offset | Yes |
+| `OracleDialect` (12c+) | Double quotes | Offset, page size | Yes |
+| `SqlServerDialect` (2012+) | Brackets | Offset, page size | Yes |
+
+Supply physical names without SQL delimiters. Use the stored case for PostgreSQL and Oracle. Tables created without quotes usually have lowercase names on PostgreSQL and uppercase names on Oracle. Qualify a table as `schema.table`.
+
+The complete metric name becomes the SQL column alias. Keep field IDs and join aliases short enough that names such as `sum:p.amount` fit the target database's identifier length limit.
+
+Oracle and SQL Server use `OFFSET ? ROWS FETCH NEXT ? ROWS ONLY`. SQL Server requires ordering for this syntax. When `orderBy` is empty the compiler uses `ORDER BY (SELECT NULL)`, which leaves the row order unspecified. Supply a unique sort key for stable paging. The SQL Server dialect casts integer inputs to `DECIMAL(38, 0)` before `AVG` and `SUM` so averages can retain fractions and sums use a wider range.

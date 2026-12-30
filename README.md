@@ -28,6 +28,8 @@ The [query reference](docs/query-dsl.md) describes the JSON fields, schema, oper
 
 ## Add the SDK
 
+To try the PostgreSQL, Oracle and SQL Server dialects or the built-in `sum`, `avg`, `min` and `max` metrics before the next release, run `mvn install` at the repository root and use version `0.2.0-SNAPSHOT` in your Maven project.
+
 Add [JSON Query to SQL 0.1.0](https://central.sonatype.com/artifact/io.github.soarfishlabs/json-query-to-sql/0.1.0) to your `pom.xml`. Maven also downloads the JSON and YAML parsers.
 
 ```xml
@@ -46,10 +48,11 @@ implementation("io.github.soarfishlabs:json-query-to-sql:0.1.0")
 
 ## Run the examples
 
-Both examples use the SDK from Maven Central and load sample data into an in-memory H2 database. To try local SDK changes, run `mvn install` at the repository root first.
+Run `mvn install` at the repository root before running any example. All examples use the locally built SDK.
 
 | Example | What it demonstrates | Run from the repository root |
 | --- | --- | --- |
+| [DSL and extensions](examples/README.md) | Paging, filters, joins, six aggregates and engine extensions. | `mvn -f examples/pom.xml test` |
 | [MyBatis](examples/mybatis-provider/) | Bind parameters with `@SelectProvider`, page through groups and count matching groups. | `mvn -f examples/mybatis-provider/pom.xml compile exec:java` |
 | [Spring Boot](examples/spring-boot/) | Accept `POST /query` on localhost and execute both queries with `JdbcTemplate`. | `mvn -f examples/spring-boot/pom.xml spring-boot:run` |
 
@@ -71,17 +74,29 @@ Run `mvn test` for the default test suite or `mvn test -Dgroups=parse` to select
 | `extension` | Custom operators, metrics, interceptors, contributors, and dialects |
 | `integration` | Query compilation through the public API, shared constraints, and SQL execution on H2 via JDBC |
 
-Run `mvn verify` to enforce the 90% minimum for both line and branch coverage across the library. JaCoCo writes the HTML report to `target/site/jacoco/index.html`. GitHub Actions verifies the SDK and both examples on Java 8 and 21 and runs the MySQL profile on Java 21 against MySQL 8.4.
+Run `mvn verify` to enforce the 90% minimum for both line and branch coverage across the library. JaCoCo writes the HTML report to `target/site/jacoco/index.html`. GitHub Actions verifies the SDK and all examples on Java 8 and 21. Database integration jobs use Java 21.
 
 ## Database compatibility
 
-The default dialect is verified against H2 2.2.224 in embedded mode and rejects `FULL` joins during compilation. The JDBC suite executes both SQL statements for filtered pages, joined projections, grouped queries with `HAVING` and `count_distinct`, and aggregates without grouping.
+Select a dialect with `DslEngine.builder().schema(schema).dialect(new PostgreSqlDialect()).build()`. Built-in dialects live in `org.jsonquerydsl.compile`. The default tests run on embedded H2 2.2.224 and include its PostgreSQL, Oracle and SQL Server compatibility modes.
 
-For MySQL 8.4, select `org.jsonquerydsl.compile.MySqlDialect` with `DslEngine.builder().schema(schema).dialect(new MySqlDialect()).build()`. The dialect quotes identifiers with backticks and rejects `FULL` joins during compilation.
+| Database | Dialect | Database tests | Environment prefix |
+| --- | --- | --- | --- |
+| H2 | `AnsiSqlDialect` (default) | `mvn verify` | None |
+| MySQL 8.4 | `MySqlDialect` | `mvn -Pmysql-it verify` | `JSON_QUERY_DSL_MYSQL` |
+| PostgreSQL | `PostgreSqlDialect` | `mvn -Ppostgresql-it verify` | `JSON_QUERY_DSL_POSTGRESQL` |
+| Oracle 12c+ | `OracleDialect` | `mvn -Poracle-it verify` | `JSON_QUERY_DSL_ORACLE` |
+| SQL Server 2012+ | `SqlServerDialect` | `mvn -Psqlserver-it verify` | `JSON_QUERY_DSL_SQLSERVER` |
 
-Run `mvn -Pmysql-it verify` to include MySQL JDBC regressions. Set `JSON_QUERY_DSL_MYSQL_URL` to a JDBC URL that selects a database, and set `JSON_QUERY_DSL_MYSQL_USER` and `JSON_QUERY_DSL_MYSQL_PASSWORD` for an account that can create temporary tables there.
+Append `_URL`, `_USER` and `_PASSWORD` to the prefix to supply a test database JDBC URL and credentials. MySQL tests require temporary table privileges. The other external database tests create, populate and drop randomly named tables. Use a dedicated test database with these privileges and a tablespace quota on Oracle. The profiles add test-scoped drivers only.
 
-For another database, supply a `SqlDialect` suited to its syntax and verify both generated statements through JDBC. Use `renderPagination` to emit the pagination clause and bind its arguments in the order the database expects.
+The default and MySQL dialects reject `FULL JOIN`. Use the stored case for PostgreSQL and Oracle physical names. SQL Server adds `ORDER BY (SELECT NULL)` when no order is supplied. Include a unique tie-breaker in `orderBy` for stable pages. For another database, implement `SqlDialect` and use `renderPagination` to control pagination syntax and binding order.
+
+## Aggregate metrics
+
+Use `record_count`, `count_distinct:id`, `sum:amount`, `avg:amount`, `min:amount` or `max:amount` in `metrics`. Use a join alias for related fields, such as `sum:p.amount`. Refer to the full metric name in `having` and `orderBy`.
+
+`sum` and `avg` accept integer and decimal fields and report `DECIMAL` results. `min` and `max` also accept strings, dates and timestamps and preserve the source field type. All four require a returnable field. See the [metric rules](docs/query-dsl.md#metrics).
 
 ## Compile a query
 

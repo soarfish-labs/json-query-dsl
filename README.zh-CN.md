@@ -28,6 +28,8 @@ SELECT COUNT(1) FROM customer c WHERE (c.city = ?)
 
 ## 引入 SDK
 
+要试用 PostgreSQL、Oracle、SQL Server 方言和内置的 `sum`、`avg`、`min`、`max` 指标，请在仓库根目录运行 `mvn install`，并在自己的 Maven 项目中使用 `0.2.0-SNAPSHOT`。
+
 在项目的 `pom.xml` 中添加 [JSON Query to SQL 0.1.0](https://central.sonatype.com/artifact/io.github.soarfishlabs/json-query-to-sql/0.1.0) 依赖。Maven 会自动下载 SDK 和所需的 JSON、YAML 解析器。
 
 ```xml
@@ -46,10 +48,11 @@ implementation("io.github.soarfishlabs:json-query-to-sql:0.1.0")
 
 ## 运行示例
 
-两个示例都从 Maven Central 下载 SDK，启动时自动在 H2 内存数据库中写入示例数据。如需测试本地修改的 SDK，先在仓库根目录运行 `mvn install`。
+所有示例都使用本地构建的 SDK。运行前，先在仓库根目录执行 `mvn install`。
 
 | 示例 | 演示内容 | 在仓库根目录运行 |
 | --- | --- | --- |
+| [DSL 和扩展](examples/README.md) | 分页、条件、关联、六种聚合和引擎扩展 | `mvn -f examples/pom.xml test` |
 | [MyBatis](examples/mybatis-provider/) | 用 `@SelectProvider` 绑定参数，按城市分组分页并统计符合条件的分组数 | `mvn -f examples/mybatis-provider/pom.xml compile exec:java` |
 | [Spring Boot](examples/spring-boot/) | 在本机接收 `POST /query`，用 `JdbcTemplate` 执行数据查询和计数查询 | `mvn -f examples/spring-boot/pom.xml spring-boot:run` |
 
@@ -71,17 +74,29 @@ curl -H "Content-Type: application/json" --data-binary "@examples/spring-boot/sr
 | `extension` | 自定义运算符、指标、拦截器、条件扩展和方言 |
 | `integration` | 通过公开 API 编译查询、验证共用约束，以及通过 JDBC 在 H2 中执行 SQL |
 
-运行 `mvn verify` 检查整个 SDK 的行覆盖率和分支覆盖率是否均达到 90%。JaCoCo 将 HTML 报告写入 `target/site/jacoco/index.html`。GitHub Actions 在 Java 8 和 Java 21 上验证 SDK 和两个示例，并用 Java 21 对 MySQL 8.4 运行集成测试。
+运行 `mvn verify` 检查整个 SDK 的行覆盖率和分支覆盖率是否均达到 90%。JaCoCo 将 HTML 报告写入 `target/site/jacoco/index.html`。GitHub Actions 在 Java 8 和 Java 21 上验证 SDK 和所有示例，数据库集成测试使用 Java 21。
 
 ## 数据库兼容性
 
-默认方言已在嵌入式 H2 2.2.224 上验证，编译时会拒绝 `FULL` 连接。JDBC 测试分别执行数据查询和计数查询，覆盖带过滤条件的分页、连接后的字段投影、使用 `HAVING` 和 `count_distinct` 的分组查询，以及无分组的聚合查询。
+通过 `DslEngine.builder().schema(schema).dialect(new PostgreSqlDialect()).build()` 选择方言。内置方言位于 `org.jsonquerydsl.compile` 包。默认测试使用 H2 2.2.224，包含 PostgreSQL、Oracle、SQL Server 兼容模式。
 
-使用 MySQL 8.4 时，通过 `DslEngine.builder().schema(schema).dialect(new MySqlDialect()).build()` 选择 `org.jsonquerydsl.compile.MySqlDialect`。该方言使用反引号引用标识符，编译时会拒绝 `FULL` 连接。
+| 数据库 | 方言 | 真实数据库测试 | 环境变量前缀 |
+| --- | --- | --- | --- |
+| H2 | `AnsiSqlDialect`（默认） | `mvn verify` | 无 |
+| MySQL 8.4 | `MySqlDialect` | `mvn -Pmysql-it verify` | `JSON_QUERY_DSL_MYSQL` |
+| PostgreSQL | `PostgreSqlDialect` | `mvn -Ppostgresql-it verify` | `JSON_QUERY_DSL_POSTGRESQL` |
+| Oracle 12c+ | `OracleDialect` | `mvn -Poracle-it verify` | `JSON_QUERY_DSL_ORACLE` |
+| SQL Server 2012+ | `SqlServerDialect` | `mvn -Psqlserver-it verify` | `JSON_QUERY_DSL_SQLSERVER` |
 
-运行 `mvn -Pmysql-it verify` 执行包含 MySQL JDBC 回归测试的测试套件。将 `JSON_QUERY_DSL_MYSQL_URL` 设为指定数据库的 JDBC URL，通过 `JSON_QUERY_DSL_MYSQL_USER` 和 `JSON_QUERY_DSL_MYSQL_PASSWORD` 提供可以在该数据库创建临时表的账号。
+在前缀后分别加 `_URL`、`_USER`、`_PASSWORD`，配置测试库 JDBC URL、用户名和密码。MySQL 测试需要创建临时表的权限。其他外部数据库测试会创建、写入并删除随机命名的测试表，请使用独立测试库和具备相应权限的账号。Oracle 账号还需表空间配额。相关驱动仅用于测试。
 
-使用其他数据库时，提供符合其语法的 `SqlDialect`，并通过 JDBC 验证数据查询和计数查询。用 `renderPagination` 生成分页子句，按目标数据库要求的顺序绑定参数。
+默认方言和 MySQL 方言拒绝 `FULL JOIN`。PostgreSQL 和 Oracle 按原样引用物理名称，请使用数据库内实际存储的大小写。SQL Server 在缺少排序时补充 `ORDER BY (SELECT NULL)`。要稳定分页，请在 `orderBy` 中提供能唯一确定顺序的字段。其他数据库可以实现 `SqlDialect`，使用 `renderPagination` 控制分页语法及参数顺序。
+
+## 聚合指标
+
+在 `metrics` 中使用 `record_count`、`count_distinct:id`、`sum:amount`、`avg:amount`、`min:amount` 或 `max:amount`。关联字段可写成 `sum:p.amount`。在 `having` 和 `orderBy` 中使用完整指标名。
+
+`sum` 和 `avg` 仅接受整数或小数，结果列标记为 `DECIMAL`。`min` 和 `max` 还接受字符串、日期和时间戳，结果列保留源字段类型。这四个函数要求源字段可返回。详见[指标规则](docs/query-dsl.md#metrics)。
 
 ## 编译查询
 
