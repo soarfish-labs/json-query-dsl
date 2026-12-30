@@ -147,6 +147,10 @@ mvn compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClass=Que
 
 用 `SqlDialect` 适配目标数据库的 SQL 语法，通过 `DslEngineBuilder` 注册自定义运算符、指标或编译扩展。
 
+## 参与贡献
+
+分支命名、提交与合并要求、版本管理见[贡献指南](CONTRIBUTING.md)。
+
 ## 许可证
 
 本项目采用 [Apache License 2.0](LICENSE)。

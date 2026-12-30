@@ -147,6 +147,10 @@ Use `parse` for the structured query model, `compile` for an existing `QuerySpec
 
 Use `SqlDialect` to adapt SQL rendering to the database and `DslEngineBuilder` to register custom operators, metrics, or compilation hooks.
 
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) for branch names, pull requests and versioning.
+
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
