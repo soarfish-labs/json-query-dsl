@@ -1,14 +1,19 @@
 package org.jsonquerydsl.examples;
 
 import org.jsonquerydsl.DslEngine;
+import org.jsonquerydsl.QueryBuilder;
+import org.jsonquerydsl.ast.QuerySpec;
 import org.jsonquerydsl.compile.SqlPlan;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.sql.SQLException;
 
+import static org.jsonquerydsl.Conditions.eq;
+
 /**
- * 从 JSON 到 SQL 再到结果。每个用例使用独立的 H2 内存库。
+ * 从 JSON 或 Java 构建查询，在独立的 H2 内存库执行并验证结果。
  */
 class DslTest {
 
@@ -33,5 +38,24 @@ class DslTest {
 
         System.out.println(name);
         Examples.assertResult(plan, expectedRows, total);
+    }
+
+    /**
+     * 按客户和订单 ID 降序排列活跃客户的关联行，取第 2 页。
+     */
+    @Test
+    void fluentQuery() throws SQLException {
+        DslEngine engine = DslEngine.builder().schema(Examples.schema()).build();
+        QuerySpec query = QueryBuilder.from("customer")
+                .select("id", "p.id")
+                .leftJoin("purchases", "p")
+                .where(eq("status", "ACTIVE"))
+                .orderByDesc("id")
+                .orderByDesc("p.id")
+                .page(2, 2)
+                .build();
+
+        SqlPlan plan = engine.compile(query);
+        Examples.assertResult(plan, "2,106 / 2,103", 5);
     }
 }

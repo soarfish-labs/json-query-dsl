@@ -24,11 +24,11 @@ SELECT COUNT(1) FROM customer c WHERE (c.city = ?)
 [Paris]
 ```
 
-The [query reference](docs/query-dsl.md) describes the JSON fields, schema, operators, and limits.
+The [query reference](docs/query-dsl.md) describes the JSON fields, schema, operators, and limits. In Java, use the [fluent query builder](docs/query-dsl.md#java-query-builder) to create a `QuerySpec` and pass it to `engine.compile(query)`.
 
 ## Add the SDK
 
-To try the PostgreSQL, Oracle and SQL Server dialects or the built-in `sum`, `avg`, `min` and `max` metrics before the next release, run `mvn install` at the repository root and use version `0.2.0-SNAPSHOT` in your Maven project.
+To try `QueryBuilder`, composite relations, the PostgreSQL, Oracle and SQL Server dialects or the new aggregate metrics, run `mvn install` at the repository root and use version `0.2.0-SNAPSHOT` in your Maven project.
 
 Add [JSON Query to SQL 0.1.0](https://central.sonatype.com/artifact/io.github.soarfishlabs/json-query-to-sql/0.1.0) to your `pom.xml`. Maven also downloads the JSON and YAML parsers.
 
@@ -52,7 +52,7 @@ Run `mvn install` at the repository root before running any example. All example
 
 | Example | What it demonstrates | Run from the repository root |
 | --- | --- | --- |
-| [Core SDK](examples/core/) | Paging, filters, joins, six aggregates and engine extensions. | `mvn -f examples/core/pom.xml test` |
+| [Core SDK](examples/core/) | JSON and Java queries, paging, filters, joins, six aggregates and engine extensions. | `mvn -f examples/core/pom.xml test` |
 | [MyBatis](examples/mybatis-provider/) | Bind parameters with `@SelectProvider`, page through groups and count matching groups. | `mvn -f examples/mybatis-provider/pom.xml compile exec:java` |
 | [Spring Boot](examples/spring-boot/) | Accept `POST /query` on localhost and execute both queries with `JdbcTemplate`. | `mvn -f examples/spring-boot/pom.xml spring-boot:run` |
 

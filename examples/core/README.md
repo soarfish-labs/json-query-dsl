@@ -1,6 +1,6 @@
-# DSL 和 Java 扩展
+# JSON 查询、Java 链式查询和引擎扩展
 
-先看 [分页](src/test/resources/dsl/basic/page.json)、[六种聚合](src/test/resources/dsl/aggregate/summary.json) 或 [Java 扩展](#java-扩展)。示例使用[客户、订单、退款三张表](src/test/resources/dsl/schema.yml)和[固定数据](src/test/resources/dsl/data.sql)。
+先看 [分页](src/test/resources/dsl/basic/page.json)、[六种聚合](src/test/resources/dsl/aggregate/summary.json)、[Java 链式查询](#java-链式查询) 或 [Java 扩展](#java-扩展)。示例使用[客户、订单、退款三张表](src/test/resources/dsl/schema.yml)和[固定数据](src/test/resources/dsl/data.sql)。
 
 ## 运行
 
@@ -11,10 +11,10 @@ mvn install
 mvn -f examples/core/pom.xml test
 ```
 
-在 IDE 中运行下表中的测试方法，也可以用 Maven 单独运行金额极差示例。
+在 IDE 中运行测试方法，也可以用 Maven 单独运行链式查询示例。
 
 ```sh
-mvn -f examples/core/pom.xml "-Dtest=CompilationTest#amountRangeMetric" test
+mvn -f examples/core/pom.xml "-Dtest=DslTest#fluentQuery" test
 ```
 
 [DslTest](src/test/java/org/jsonquerydsl/examples/DslTest.java) 列出预期结果，[Examples](src/test/java/org/jsonquerydsl/examples/Examples.java) 展示 JDBC 参数绑定。
@@ -54,6 +54,24 @@ ON c.id = t1.customer_id AND c.tenant_id = t1.tenant_id AND t1.deleted = ?
 
 左连接中，Alice 只匹配订单 101，订单 102 属于其他租户。Dan 唯一的订单 105 已删除，因此保留 Dan，订单 ID 返回 `NULL`。直接查询订单表时不应用此关系。单列关联见同一份配置中的 `refunds`。
 
+## Java 链式查询
+
+[fluentQuery](src/test/java/org/jsonquerydsl/examples/DslTest.java#L47) 查询活跃客户及其订单。复用上面的 `engine`，静态导入 `org.jsonquerydsl.Conditions.eq`。
+
+```java
+QuerySpec query = QueryBuilder.from("customer")
+        .select("id", "p.id")
+        .leftJoin("purchases", "p")
+        .where(eq("status", "ACTIVE"))
+        .orderByDesc("id")
+        .orderByDesc("p.id")
+        .page(2, 2)
+        .build();
+SqlPlan plan = engine.compile(query);
+```
+
+按客户 ID 和订单 ID 依次降序排列。左连接共 5 行，每页 2 行，第 2 页是客户 2 的订单 106 和 103。
+
 ## Java 扩展
 
 | 分类 | 运行方法 | 用法 |
@@ -63,9 +81,9 @@ ON c.id = t1.customer_id AND c.tenant_id = t1.tenant_id AND t1.deleted = ?
 | 输入与限额 | [mapToPlan](src/test/java/org/jsonquerydsl/examples/EngineTest.java#L32) | `parse(Map)` → 修改 `QuerySpec` → `compile`，配置 `QueryLimits`、读取 `pageNote()` |
 | 解析 | [acceptTraceIdAndSetPageDefault](src/test/java/org/jsonquerydsl/examples/ParsingTest.java#L29) | `ParseInterceptor` 补默认值，`UnknownKeyHandler` 只放行顶层 `traceId` |
 | 运算符 | [compareCleanedTextIgnoringCase](src/test/java/org/jsonquerydsl/examples/ParsingTest.java#L61) | `ScalarCoercion` 清理输入，`FilterOperator` + `OperatorRenderer` 注册 `ieq` |
-| 指标 | [amountRangeMetric](src/test/java/org/jsonquerydsl/examples/CompilationTest.java#L33) | `MetricFunction` 用 `ColumnResolver` 取列，计算金额极差 200 − 30 = 170 |
-| 服务端条件 | [customerFilters](src/test/java/org/jsonquerydsl/examples/CompilationTest.java#L66) | `PredicateContributor` 返回条件树，`ClauseContributor` 用 `ctx.bind` 绑定 SQL 参数 |
-| 编译 | [lookupInterceptor](src/test/java/org/jsonquerydsl/examples/CompilationTest.java#L88) | `CompileInterceptor` 编译前关闭计数，编译后读取列数 |
+| 指标 | [amountRangeMetric](src/test/java/org/jsonquerydsl/examples/CompilationTest.java#L31) | `MetricFunction` 用 `ColumnResolver` 取列，计算金额极差 200 − 30 = 170 |
+| 服务端条件 | [customerFilters](src/test/java/org/jsonquerydsl/examples/CompilationTest.java#L64) | `PredicateContributor` 返回条件树，`ClauseContributor` 用 `ctx.bind` 绑定 SQL 参数 |
+| 编译 | [lookupInterceptor](src/test/java/org/jsonquerydsl/examples/CompilationTest.java#L85) | `CompileInterceptor` 编译前关闭计数，编译后读取列数 |
 | 表名与方言 | [fullJoinWithBusinessAliases](src/test/java/org/jsonquerydsl/examples/DialectTest.java#L27) | `SqlTableNaming.provided` 自定义 SQL 别名，切换 PostgreSQL、Oracle、SQL Server |
 | 分页方言 | [offsetFirstPagination](src/test/java/org/jsonquerydsl/examples/DialectTest.java#L50) | 实现 `SqlDialect`，按占位符顺序先绑定偏移量再绑定条数 |
 
