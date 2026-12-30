@@ -7,6 +7,10 @@ import org.jsonquerydsl.error.DslErrors;
  */
 public final class QueryLimits {
 
+    private static final String SELECT_LIMIT = "maxSelectFields";
+    private static final String METRIC_LIMIT = "maxMetrics";
+    private static final String GROUP_LIMIT = "maxGroupBy";
+    private static final String ORDER_LIMIT = "maxOrderBy";
     private static final QueryLimits DEFAULTS = new QueryLimits(
             QuerySpec.MAX_SELECT_FIELDS, QuerySpec.MAX_METRICS, QuerySpec.MAX_GROUP_BY, QuerySpec.MAX_ORDER_BY
     );
@@ -17,10 +21,10 @@ public final class QueryLimits {
     private final int maxOrderBy;
 
     private QueryLimits(int maxSelectFields, int maxMetrics, int maxGroupBy, int maxOrderBy) {
-        this.maxSelectFields = nonNegative("maxSelectFields", maxSelectFields);
-        this.maxMetrics = nonNegative("maxMetrics", maxMetrics);
-        this.maxGroupBy = nonNegative("maxGroupBy", maxGroupBy);
-        this.maxOrderBy = nonNegative("maxOrderBy", maxOrderBy);
+        this.maxSelectFields = nonNegative(SELECT_LIMIT, maxSelectFields);
+        this.maxMetrics = nonNegative(METRIC_LIMIT, maxMetrics);
+        this.maxGroupBy = nonNegative(GROUP_LIMIT, maxGroupBy);
+        this.maxOrderBy = nonNegative(ORDER_LIMIT, maxOrderBy);
     }
 
     /**

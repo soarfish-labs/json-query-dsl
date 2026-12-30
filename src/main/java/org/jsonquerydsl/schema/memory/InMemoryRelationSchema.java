@@ -50,7 +50,7 @@ public final class InMemoryRelationSchema implements RelationSchema {
         this.id = id;
         this.fromTable = fromTable;
         this.toTable = toTable;
-        this.firstKey = RelationConditions.requireKey(id + ".on", on);
+        this.firstKey = RelationConditions.requireKey(id, on);
         this.on = Collections.unmodifiableList(new ArrayList<>(on));
         this.cardinality = cardinality;
         this.defaultJoin = defaultJoin;

@@ -20,6 +20,7 @@ import org.jsonquerydsl.error.DslAssert;
 import org.jsonquerydsl.error.DslErrors;
 import org.jsonquerydsl.error.DslMessages;
 import org.jsonquerydsl.internal.BuiltinOperator;
+import org.jsonquerydsl.internal.QueryKeys;
 import org.jsonquerydsl.internal.RelationConditions;
 import org.jsonquerydsl.schema.FieldSchema;
 import org.jsonquerydsl.schema.JoinType;
@@ -46,7 +47,6 @@ import java.util.function.Function;
  */
 public final class SqlCompiler {
 
-    private static final String ROOT_REFERENCE = "root";
     private static final FilterOperator EQ = new FilterOperator(BuiltinOperator.EQ.symbol(), BuiltinOperator.EQ.arity());
 
     private final QuerySchema schema;
@@ -78,8 +78,8 @@ public final class SqlCompiler {
                        List<CompileInterceptor> interceptors, SqlTableNaming tableNaming, QueryLimits limits) {
         this.schema = schema;
         this.dialect = dialect;
-        this.tableNaming = Objects.requireNonNull(tableNaming, "table naming");
-        this.limits = Objects.requireNonNull(limits, "query limits");
+        this.tableNaming = Objects.requireNonNull(tableNaming, DslMessages.TABLE_NAMING_REQUIRED);
+        this.limits = Objects.requireNonNull(limits, DslMessages.QUERY_LIMITS_REQUIRED);
         this.metrics = metrics;
         this.renderers = renderers;
         this.contributors = new ArrayList<>(contributors);
@@ -177,8 +177,8 @@ public final class SqlCompiler {
             throw DslErrors.unsupportedJoinType(relation.id(), type.name());
         }
 
-        String sourceRef = join.from() == null ? ROOT_REFERENCE : join.from();
-        String sourceKey = ROOT_REFERENCE.equalsIgnoreCase(sourceRef) ? scope.reference : sourceRef;
+        String sourceRef = join.from() == null ? QueryKeys.ROOT_REFERENCE : join.from();
+        String sourceKey = QueryKeys.ROOT_REFERENCE.equalsIgnoreCase(sourceRef) ? scope.reference : sourceRef;
         TableBinding source = scope.tables.get(sourceKey);
         if (source == null) {
             throw DslErrors.joinSourceNotFound(relation.id(), sourceRef);
@@ -190,9 +190,9 @@ public final class SqlCompiler {
 
         String targetRef = join.alias();
         if (targetRef.trim().isEmpty()) {
-            throw DslErrors.blankField("joins", "alias");
+            throw DslErrors.blankField(QueryKeys.JOINS, QueryKeys.ALIAS);
         }
-        if (ROOT_REFERENCE.equalsIgnoreCase(targetRef) || scope.tables.containsKey(targetRef)) {
+        if (QueryKeys.ROOT_REFERENCE.equalsIgnoreCase(targetRef) || scope.tables.containsKey(targetRef)) {
             throw DslErrors.duplicateJoinReference(targetRef);
         }
         String targetAlias = tableNaming.alias(joinedTable, relation, scope.nextAlias());
@@ -214,7 +214,7 @@ public final class SqlCompiler {
     private String renderRelation(RelationSchema relation, TableBinding source, TableBinding target,
                                   CompileContext ctx, boolean targetFirst) {
         List<RelationCondition> conditions = relation.on();
-        RelationConditions.requireKey(relation.id() + ".on", conditions);
+        RelationConditions.requireKey(relation.id(), conditions);
         StringJoiner predicates = new StringJoiner(" AND ");
         for (RelationCondition condition : conditions) {
             String right = qualify(target, condition.toColumn());
@@ -367,7 +367,7 @@ public final class SqlCompiler {
                 ctx.params().subList(parameterStart, ctx.size()).clear();
             }
             for (FilterNode predicate : contributor.contributePredicates(spec, main.root.table)) {
-                QuerySpecValidator.validateCondition(predicate, "condition");
+                QuerySpecValidator.validateCondition(predicate, QueryKeys.CONDITION);
                 fragments.add("(" + renderFilter(predicate, columnRef, main, ctx) + ")");
             }
         }
@@ -438,7 +438,7 @@ public final class SqlCompiler {
     }
 
     private String buildCountSql(String countMode, String fromWhere, String queryBody, Projections projection) {
-        if ("NONE".equals(countMode)) {
+        if (QueryKeys.COUNT_NONE.equals(countMode)) {
             return null;
         }
         String selectCount = "SELECT " + dialect.countExpression();

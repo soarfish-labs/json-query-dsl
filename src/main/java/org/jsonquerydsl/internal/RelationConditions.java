@@ -6,32 +6,37 @@ import org.jsonquerydsl.schema.RelationCondition;
 import java.util.List;
 
 /**
- * 校验关系条件，确保 JOIN 和 EXISTS 至少通过一对列关联两张表。
+ * Java 和 YAML 元数据共用的关系条件校验。
  */
 public final class RelationConditions {
 
     private RelationConditions() {
     }
 
+    public static boolean isFixedValue(Object value) {
+        return value instanceof String || value instanceof Number || value instanceof Boolean;
+    }
+
     /**
      * 校验整组条件并返回首个列对，供旧的单列接口使用。
      */
-    public static RelationCondition requireKey(String path, List<RelationCondition> on) {
+    public static RelationCondition requireKey(String relationPath, List<RelationCondition> on) {
+        String path = KeyPath.child(relationPath, SchemaKeys.ON);
         if (on == null || on.isEmpty()) {
-            throw DslErrors.invalidRelationCondition(path, "Expected a non-empty list.");
+            throw DslErrors.relationConditionsRequired(path);
         }
 
         RelationCondition firstKey = null;
         for (RelationCondition condition : on) {
             if (condition == null) {
-                throw DslErrors.invalidRelationCondition(path, "Conditions cannot be null.");
+                throw DslErrors.nullRelationCondition(path);
             }
             if (firstKey == null && !condition.isFixed()) {
                 firstKey = condition;
             }
         }
         if (firstKey == null) {
-            throw DslErrors.invalidRelationCondition(path, "At least one column pair is required.");
+            throw DslErrors.relationKeyRequired(path);
         }
         return firstKey;
     }

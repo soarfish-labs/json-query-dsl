@@ -1,6 +1,8 @@
 package org.jsonquerydsl.schema;
 
 import org.jsonquerydsl.error.DslErrors;
+import org.jsonquerydsl.internal.RelationConditions;
+import org.jsonquerydsl.internal.SchemaKeys;
 
 /**
  * 一项等值关联条件。列名使用物理名称，固定值绑定到目标表一侧。
@@ -13,7 +15,7 @@ public final class RelationCondition {
 
     private RelationCondition(String fromColumn, String toColumn, Object value) {
         this.fromColumn = fromColumn;
-        this.toColumn = requireColumn(toColumn, "toColumn");
+        this.toColumn = requireColumn(toColumn, SchemaKeys.TO_COLUMN);
         this.value = value;
     }
 
@@ -21,22 +23,22 @@ public final class RelationCondition {
      * 比较来源表和目标表的两列。
      */
     public static RelationCondition columns(String fromColumn, String toColumn) {
-        return new RelationCondition(requireColumn(fromColumn, "fromColumn"), toColumn, null);
+        return new RelationCondition(requireColumn(fromColumn, SchemaKeys.FROM_COLUMN), toColumn, null);
     }
 
     /**
      * 将目标列与字符串、数字或布尔值参数比较。
      */
     public static RelationCondition fixed(String toColumn, Object value) {
-        if (!(value instanceof String || value instanceof Number || value instanceof Boolean)) {
-            throw DslErrors.invalidRelationCondition("value", "Expected a string, number or boolean.");
+        if (!RelationConditions.isFixedValue(value)) {
+            throw DslErrors.invalidRelationValue(SchemaKeys.VALUE);
         }
         return new RelationCondition(null, toColumn, value);
     }
 
     private static String requireColumn(String column, String name) {
         if (column == null || column.trim().isEmpty()) {
-            throw DslErrors.invalidRelationCondition(name, "Expected a non-blank column name.");
+            throw DslErrors.relationColumnRequired(name);
         }
         return column;
     }

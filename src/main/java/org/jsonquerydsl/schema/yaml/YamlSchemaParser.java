@@ -4,7 +4,10 @@ import org.jsonquerydsl.ast.FieldType;
 import org.jsonquerydsl.error.DslAssert;
 import org.jsonquerydsl.error.DslErrors;
 import org.jsonquerydsl.error.DslMessages;
+import org.jsonquerydsl.internal.BuiltinOperator;
+import org.jsonquerydsl.internal.KeyPath;
 import org.jsonquerydsl.internal.RelationConditions;
+import org.jsonquerydsl.internal.SchemaKeys;
 import org.jsonquerydsl.schema.Cardinality;
 import org.jsonquerydsl.schema.FieldSchema;
 import org.jsonquerydsl.schema.JoinType;
@@ -43,13 +46,18 @@ import java.util.function.Supplier;
  */
 final class YamlSchemaParser {
 
-    private static final List<String> SCHEMA_KEYS = Arrays.asList("tables", "relations");
-    private static final List<String> TABLE_KEYS = Arrays.asList("name", "alias", "fields");
-    private static final List<String> FIELD_KEYS = Arrays.asList("id", "column", "type", "queryable", "returnable");
-    private static final List<String> RELATION_KEYS = Arrays.asList(
-            "id", "fromTable", "toTable", "fromColumn", "toColumn", "on", "cardinality", "defaultJoin"
+    private static final List<String> SCHEMA_KEYS = Arrays.asList(SchemaKeys.TABLES, SchemaKeys.RELATIONS);
+    private static final List<String> TABLE_KEYS = Arrays.asList(SchemaKeys.NAME, SchemaKeys.ALIAS, SchemaKeys.FIELDS);
+    private static final List<String> FIELD_KEYS = Arrays.asList(
+            SchemaKeys.ID, SchemaKeys.COLUMN, SchemaKeys.TYPE, SchemaKeys.QUERYABLE, SchemaKeys.RETURNABLE
     );
-    private static final List<String> CONDITION_KEYS = Arrays.asList("fromColumn", "toColumn", "op", "value");
+    private static final List<String> RELATION_KEYS = Arrays.asList(
+            SchemaKeys.ID, SchemaKeys.FROM_TABLE, SchemaKeys.TO_TABLE, SchemaKeys.FROM_COLUMN, SchemaKeys.TO_COLUMN,
+            SchemaKeys.ON, SchemaKeys.CARDINALITY, SchemaKeys.DEFAULT_JOIN
+    );
+    private static final List<String> CONDITION_KEYS = Arrays.asList(
+            SchemaKeys.FROM_COLUMN, SchemaKeys.TO_COLUMN, SchemaKeys.OP, SchemaKeys.VALUE
+    );
 
     private YamlSchemaParser() {
     }
@@ -58,10 +66,10 @@ final class YamlSchemaParser {
         Object root = readYaml(yaml);
         DslAssert.isTrue(root instanceof Map, DslMessages.SCHEMA_ROOT_MAP_REQUIRED);
         Map<?, ?> document = (Map<?, ?>) root;
-        rejectUnknownKeys(document, "root", SCHEMA_KEYS);
+        rejectUnknownKeys(document, SchemaKeys.ROOT, SCHEMA_KEYS);
 
-        Map<String, TableSchema> tables = parseTables(list(document.get("tables"), "tables"));
-        List<RelationSchema> relations = parseRelations(list(document.get("relations"), "relations"), tables.keySet());
+        Map<String, TableSchema> tables = parseTables(rootList(document, SchemaKeys.TABLES));
+        List<RelationSchema> relations = parseRelations(rootList(document, SchemaKeys.RELATIONS), tables.keySet());
         return new InMemoryQuerySchema(tables.values(), relations);
     }
 
@@ -87,8 +95,9 @@ final class YamlSchemaParser {
      */
     private static NodeTuple normalizeOnKey(NodeTuple entry) {
         Node key = entry.getKeyNode();
-        if (key instanceof ScalarNode && Tag.BOOL.equals(key.getTag()) && "on".equals(((ScalarNode) key).getValue())) {
-            ScalarNode text = new ScalarNode(Tag.STR, "on", key.getStartMark(), key.getEndMark(),
+        if (key instanceof ScalarNode && Tag.BOOL.equals(key.getTag())
+                && SchemaKeys.ON.equals(((ScalarNode) key).getValue())) {
+            ScalarNode text = new ScalarNode(Tag.STR, SchemaKeys.ON, key.getStartMark(), key.getEndMark(),
                     ((ScalarNode) key).getScalarStyle());
             return new NodeTuple(text, entry.getValueNode());
         }
@@ -99,31 +108,31 @@ final class YamlSchemaParser {
         DslAssert.isTrue(!nodes.isEmpty(), DslMessages.SCHEMA_TABLES_MISSING);
         Map<String, TableSchema> tables = new LinkedHashMap<>();
         for (int i = 0; i < nodes.size(); i++) {
-            TableSchema table = parseTable(nodes.get(i), i);
+            String path = KeyPath.index(SchemaKeys.TABLES, i);
+            TableSchema table = parseTable(nodes.get(i), i, path);
             if (tables.putIfAbsent(table.name(), table) != null) {
-                throw DslErrors.duplicateSchemaDefinition("tables[" + i + "].name", table.name());
+                throw DslErrors.duplicateSchemaDefinition(KeyPath.child(path, SchemaKeys.NAME), table.name());
             }
         }
         return tables;
     }
 
-    private static TableSchema parseTable(Object node, int index) {
-        String path = "tables[" + index + "]";
+    private static TableSchema parseTable(Object node, int index, String path) {
         Supplier<IllegalArgumentException> missingName = () -> DslErrors.schemaTableNameRequired(index);
         Map<?, ?> table = requireMap(node, missingName);
         rejectUnknownKeys(table, path, TABLE_KEYS);
-        String name = requireText(table.get("name"), path + ".name", missingName);
-        String alias = text(table.get("alias"), path + ".alias");
+        String name = requireText(table, path, SchemaKeys.NAME, missingName);
+        String alias = text(table, path, SchemaKeys.ALIAS);
 
-        String fieldsPath = path + ".fields";
-        List<?> fieldNodes = list(table.get("fields"), fieldsPath);
+        String fieldsPath = KeyPath.child(path, SchemaKeys.FIELDS);
+        List<?> fieldNodes = list(table.get(SchemaKeys.FIELDS), fieldsPath);
         List<FieldSchema> fields = new ArrayList<>();
         Set<String> fieldIds = new HashSet<>();
         for (int i = 0; i < fieldNodes.size(); i++) {
-            String fieldPath = fieldsPath + "[" + i + "]";
+            String fieldPath = KeyPath.index(fieldsPath, i);
             FieldSchema field = parseField(name, fieldNodes.get(i), i, fieldPath);
             if (!fieldIds.add(field.id())) {
-                throw DslErrors.duplicateSchemaDefinition(fieldPath + ".id", field.id());
+                throw DslErrors.duplicateSchemaDefinition(KeyPath.child(fieldPath, SchemaKeys.ID), field.id());
             }
             fields.add(field);
         }
@@ -134,14 +143,14 @@ final class YamlSchemaParser {
         Supplier<IllegalArgumentException> missingId = () -> DslErrors.schemaFieldIdRequired(tableName, index);
         Map<?, ?> field = requireMap(node, missingId);
         rejectUnknownKeys(field, path, FIELD_KEYS);
-        String id = requireText(field.get("id"), path + ".id", missingId);
-        String column = requireText(field.get("column"), path + ".column",
+        String id = requireText(field, path, SchemaKeys.ID, missingId);
+        String column = requireText(field, path, SchemaKeys.COLUMN,
                 () -> DslErrors.schemaColumnRequired(tableName, id));
 
-        String typeName = requireText(field.get("type"), path + ".type", () -> DslErrors.schemaFieldTypeRequired(id));
+        String typeName = requireText(field, path, SchemaKeys.TYPE, () -> DslErrors.schemaFieldTypeRequired(id));
         FieldType type = parseEnum(FieldType.class, typeName, ex -> DslErrors.invalidSchemaFieldType(id, typeName, ex));
-        boolean queryable = enabled(field.get("queryable"), path + ".queryable");
-        boolean returnable = enabled(field.get("returnable"), path + ".returnable");
+        boolean queryable = enabled(field, path, SchemaKeys.QUERYABLE);
+        boolean returnable = enabled(field, path, SchemaKeys.RETURNABLE);
         return new InMemoryFieldSchema(id, column, type, queryable, returnable);
     }
 
@@ -149,13 +158,13 @@ final class YamlSchemaParser {
         List<RelationSchema> relations = new ArrayList<>();
         Set<String> relationIds = new HashSet<>();
         for (int i = 0; i < nodes.size(); i++) {
-            String path = "relations[" + i + "]";
-            RelationSchema relation = parseRelation(nodes.get(i), i);
+            String path = KeyPath.index(SchemaKeys.RELATIONS, i);
+            RelationSchema relation = parseRelation(nodes.get(i), i, path);
             if (!relationIds.add(relation.id())) {
-                throw DslErrors.duplicateSchemaDefinition(path + ".id", relation.id());
+                throw DslErrors.duplicateSchemaDefinition(KeyPath.child(path, SchemaKeys.ID), relation.id());
             }
-            checkRelationEndpoint(tableNames, path + ".fromTable", relation.fromTable());
-            checkRelationEndpoint(tableNames, path + ".toTable", relation.toTable());
+            checkRelationEndpoint(tableNames, KeyPath.child(path, SchemaKeys.FROM_TABLE), relation.fromTable());
+            checkRelationEndpoint(tableNames, KeyPath.child(path, SchemaKeys.TO_TABLE), relation.toTable());
             relations.add(relation);
         }
         return relations;
@@ -167,66 +176,65 @@ final class YamlSchemaParser {
         }
     }
 
-    private static RelationSchema parseRelation(Object node, int index) {
-        String path = "relations[" + index + "]";
+    private static RelationSchema parseRelation(Object node, int index, String path) {
         Supplier<IllegalArgumentException> missingId = () -> DslErrors.schemaRelationIdRequired(index);
         Map<?, ?> relation = requireMap(node, missingId);
         rejectUnknownKeys(relation, path, RELATION_KEYS);
-        String id = requireText(relation.get("id"), path + ".id", missingId);
-        String fromTable = requireRelationField(relation, path, id, "fromTable");
-        String toTable = requireRelationField(relation, path, id, "toTable");
+        String id = requireText(relation, path, SchemaKeys.ID, missingId);
+        String fromTable = requireRelationField(relation, path, id, SchemaKeys.FROM_TABLE);
+        String toTable = requireRelationField(relation, path, id, SchemaKeys.TO_TABLE);
         List<RelationCondition> on = parseConditions(relation, path, id);
 
-        Cardinality cardinality = parseCardinality(id, text(relation.get("cardinality"), path + ".cardinality"));
-        JoinType defaultJoin = parseJoin(id, text(relation.get("defaultJoin"), path + ".defaultJoin"));
+        Cardinality cardinality = parseCardinality(id, text(relation, path, SchemaKeys.CARDINALITY));
+        JoinType defaultJoin = parseJoin(id, text(relation, path, SchemaKeys.DEFAULT_JOIN));
         return new InMemoryRelationSchema(id, fromTable, toTable, on, cardinality, defaultJoin);
     }
 
     private static List<RelationCondition> parseConditions(Map<?, ?> relation, String path, String id) {
-        if (!relation.containsKey("on")) {
-            String fromColumn = requireRelationField(relation, path, id, "fromColumn");
-            String toColumn = requireRelationField(relation, path, id, "toColumn");
+        if (!relation.containsKey(SchemaKeys.ON)) {
+            String fromColumn = requireRelationField(relation, path, id, SchemaKeys.FROM_COLUMN);
+            String toColumn = requireRelationField(relation, path, id, SchemaKeys.TO_COLUMN);
             return Collections.singletonList(RelationCondition.columns(fromColumn, toColumn));
         }
 
-        String onPath = path + ".on";
-        if (relation.containsKey("fromColumn") || relation.containsKey("toColumn")) {
-            throw DslErrors.invalidRelationCondition(onPath, "Do not mix on with top-level fromColumn or toColumn.");
+        String onPath = KeyPath.child(path, SchemaKeys.ON);
+        if (relation.containsKey(SchemaKeys.FROM_COLUMN) || relation.containsKey(SchemaKeys.TO_COLUMN)) {
+            throw DslErrors.mixedRelationConditions(onPath);
         }
-        List<?> nodes = list(relation.get("on"), onPath);
+        List<?> nodes = list(relation.get(SchemaKeys.ON), onPath);
         List<RelationCondition> conditions = new ArrayList<>();
         for (int i = 0; i < nodes.size(); i++) {
-            conditions.add(parseCondition(nodes.get(i), onPath + "[" + i + "]"));
+            conditions.add(parseCondition(nodes.get(i), KeyPath.index(onPath, i)));
         }
-        RelationConditions.requireKey(onPath, conditions);
+        RelationConditions.requireKey(path, conditions);
         return conditions;
     }
 
     private static RelationCondition parseCondition(Object node, String path) {
-        Map<?, ?> condition = requireMap(node, () -> DslErrors.schemaInvalidValueType(path, "a mapping"));
+        Map<?, ?> condition = requireMap(node, () -> DslErrors.schemaMappingRequired(path));
         rejectUnknownKeys(condition, path, CONDITION_KEYS);
-        if (condition.containsKey("op") && !"eq".equalsIgnoreCase(text(condition.get("op"), path + ".op"))) {
-            throw DslErrors.invalidRelationCondition(path + ".op", "Only eq is supported.");
+        if (condition.containsKey(SchemaKeys.OP)
+                && !BuiltinOperator.EQ.symbol().equalsIgnoreCase(text(condition, path, SchemaKeys.OP))) {
+            throw DslErrors.invalidRelationOperator(KeyPath.child(path, SchemaKeys.OP));
         }
-        if (condition.containsKey("fromColumn") == condition.containsKey("value")) {
-            throw DslErrors.invalidRelationCondition(path, "Expected exactly one of fromColumn or value.");
+        boolean columnPair = condition.containsKey(SchemaKeys.FROM_COLUMN);
+        if (columnPair == condition.containsKey(SchemaKeys.VALUE)) {
+            throw DslErrors.invalidRelationOperand(path);
         }
 
-        String toColumn = conditionColumn(condition, path, "toColumn");
-        if (condition.containsKey("fromColumn")) {
-            return RelationCondition.columns(conditionColumn(condition, path, "fromColumn"), toColumn);
+        String toColumn = conditionColumn(condition, path, SchemaKeys.TO_COLUMN);
+        if (columnPair) {
+            return RelationCondition.columns(conditionColumn(condition, path, SchemaKeys.FROM_COLUMN), toColumn);
         }
-        Object value = condition.get("value");
-        if (!(value instanceof String || value instanceof Number || value instanceof Boolean)) {
-            throw DslErrors.schemaInvalidValueType(path + ".value", "a string, number or boolean");
+        Object value = condition.get(SchemaKeys.VALUE);
+        if (!RelationConditions.isFixedValue(value)) {
+            throw DslErrors.schemaScalarRequired(KeyPath.child(path, SchemaKeys.VALUE));
         }
         return RelationCondition.fixed(toColumn, value);
     }
 
     private static String conditionColumn(Map<?, ?> condition, String path, String key) {
-        String columnPath = path + "." + key;
-        return requireText(condition.get(key), columnPath,
-                () -> DslErrors.invalidRelationCondition(columnPath, "Expected a non-blank column name."));
+        return requireText(condition, path, key, () -> DslErrors.relationColumnRequired(KeyPath.child(path, key)));
     }
 
     private static Cardinality parseCardinality(String relationId, String raw) {
@@ -255,12 +263,16 @@ final class YamlSchemaParser {
         }
     }
 
+    private static List<?> rootList(Map<?, ?> document, String key) {
+        return list(document.get(key), key);
+    }
+
     private static List<?> list(Object value, String path) {
         if (value == null) {
             return Collections.emptyList();
         }
         if (!(value instanceof List)) {
-            throw DslErrors.schemaInvalidValueType(path, "a sequence");
+            throw DslErrors.schemaSequenceRequired(path);
         }
         return (List<?>) value;
     }
@@ -280,19 +292,20 @@ final class YamlSchemaParser {
         }
     }
 
-    private static String text(Object value, String path) {
+    private static String text(Map<?, ?> node, String path, String key) {
+        Object value = node.get(key);
         if (value == null) {
             return null;
         }
         if (!(value instanceof String)) {
-            throw DslErrors.schemaInvalidValueType(path, "a string");
+            throw DslErrors.schemaStringRequired(KeyPath.child(path, key));
         }
         String trimmed = ((String) value).trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private static String requireText(Object node, String path, Supplier<IllegalArgumentException> error) {
-        String value = text(node, path);
+    private static String requireText(Map<?, ?> node, String path, String key, Supplier<IllegalArgumentException> error) {
+        String value = text(node, path, key);
         if (value == null) {
             throw error.get();
         }
@@ -300,15 +313,16 @@ final class YamlSchemaParser {
     }
 
     private static String requireRelationField(Map<?, ?> relation, String path, String id, String key) {
-        return requireText(relation.get(key), path + "." + key, () -> DslErrors.schemaRelationFieldRequired(id, key));
+        return requireText(relation, path, key, () -> DslErrors.schemaRelationFieldRequired(id, key));
     }
 
-    private static boolean enabled(Object value, String path) {
+    private static boolean enabled(Map<?, ?> node, String path, String key) {
+        Object value = node.get(key);
         if (value == null) {
             return true;
         }
         if (!(value instanceof Boolean)) {
-            throw DslErrors.schemaInvalidValueType(path, "a boolean");
+            throw DslErrors.schemaBooleanRequired(KeyPath.child(path, key));
         }
         return (Boolean) value;
     }

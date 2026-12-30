@@ -6,6 +6,7 @@ import org.jsonquerydsl.ast.QuerySpecValidator;
 import org.jsonquerydsl.compile.spi.OperatorRenderer;
 import org.jsonquerydsl.error.DslErrors;
 import org.jsonquerydsl.internal.BuiltinOperator;
+import org.jsonquerydsl.internal.QueryKeys;
 
 import java.util.Collections;
 import java.util.EnumMap;
@@ -67,7 +68,7 @@ public final class DefaultOperatorRenderer implements OperatorRenderer {
 
     private static String renderList(String comparison, BuiltinOperator operator, FilterNode node, CompileContext ctx) {
         List<Object> values = node.effectiveValues();
-        QuerySpecValidator.checkValueCount("condition", node.operator(), values.size());
+        QuerySpecValidator.checkValueCount(QueryKeys.CONDITION, node.operator(), values.size());
         if (operator == BuiltinOperator.BETWEEN) {
             return comparison + " " + ctx.bind(values.get(0)) + " AND " + ctx.bind(values.get(1));
         }

@@ -1,6 +1,7 @@
 package org.jsonquerydsl.compile;
 
 import org.jsonquerydsl.error.DslErrors;
+import org.jsonquerydsl.error.DslMessages;
 import org.jsonquerydsl.schema.RelationSchema;
 import org.jsonquerydsl.schema.TableSchema;
 
@@ -28,7 +29,7 @@ public final class SqlTableNaming {
      * 由业务端为每个表实例提供 SQL 别名。
      */
     public static SqlTableNaming provided(AliasProvider provider) {
-        return new SqlTableNaming(Objects.requireNonNull(provider, "alias provider"));
+        return new SqlTableNaming(Objects.requireNonNull(provider, DslMessages.ALIAS_PROVIDER_REQUIRED));
     }
 
     boolean usesBusinessAliases() {

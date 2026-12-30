@@ -2,6 +2,7 @@ package org.jsonquerydsl.ast;
 
 import org.jsonquerydsl.error.DslAssert;
 import org.jsonquerydsl.error.DslMessages;
+import org.jsonquerydsl.internal.QueryKeys;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,7 +50,7 @@ public class QuerySpec {
     public static final int MAX_PARAMS = 1000;
 
     private String table;
-    private String countMode = "EXACT";
+    private String countMode = QueryKeys.COUNT_EXACT;
     private List<String> select = new ArrayList<>();
     private List<JoinSpec> joins = new ArrayList<>();
     private List<String> groupBy = new ArrayList<>();
@@ -73,7 +74,8 @@ public class QuerySpec {
     }
 
     public void setCountMode(String countMode) {
-        DslAssert.isTrue("EXACT".equals(countMode) || "NONE".equals(countMode), DslMessages.COUNT_MODE_INVALID);
+        DslAssert.isTrue(QueryKeys.COUNT_EXACT.equals(countMode) || QueryKeys.COUNT_NONE.equals(countMode),
+                DslMessages.COUNT_MODE_INVALID);
         this.countMode = countMode;
     }
 

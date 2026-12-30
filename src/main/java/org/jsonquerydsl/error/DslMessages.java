@@ -218,6 +218,9 @@ public final class DslMessages {
      * 引擎未提供元数据来源。
      */
     public static final String SCHEMA_REQUIRED = "A QuerySchema is required to build the DSL engine.";
+    public static final String TABLE_NAMING_REQUIRED = "table naming";
+    public static final String QUERY_LIMITS_REQUIRED = "query limits";
+    public static final String ALIAS_PROVIDER_REQUIRED = "alias provider";
     /**
      * countMode 取值非法。
      */
@@ -323,6 +326,10 @@ public final class DslMessages {
      */
     public static final String OFFSET_EXCEEDED = "The page offset exceeds %s. Reduce pageNum or pageSize.";
 
+    public static final String SCHEMA_TEXT_REQUIRED = "QuerySchema YAML text is required.";
+    public static final String SCHEMA_STREAM_REQUIRED = "A QuerySchema YAML input stream is required.";
+    public static final String SCHEMA_PATH_REQUIRED = "A QuerySchema YAML file path is required.";
+    public static final String SCHEMA_RESOURCE_REQUIRED = "A QuerySchema YAML classpath resource is required.";
     /**
      * YAML 根不是映射。
      */
@@ -335,6 +342,11 @@ public final class DslMessages {
      * YAML 元数据值类型与要求不符。
      */
     static final String SCHEMA_VALUE_TYPE_INVALID = "QuerySchema YAML %s must be %s.";
+    static final String SCHEMA_MAPPING = "a mapping";
+    static final String SCHEMA_SEQUENCE = "a sequence";
+    static final String SCHEMA_STRING = "a string";
+    static final String SCHEMA_BOOLEAN = "a boolean";
+    static final String SCHEMA_SCALAR = "a string, number or boolean";
     /**
      * YAML 元数据定义标识重复。
      */
@@ -373,9 +385,19 @@ public final class DslMessages {
      */
     public static final String SCHEMA_RELATION_FIELD_REQUIRED = "Relation \"%s\" requires %s.";
     /**
-     * 关系条件缺失或格式错误。
+     * 关系条件错误，路径可来自 Java 参数或 YAML 字段。
      */
-    static final String RELATION_CONDITION_INVALID = "Invalid relation condition at %s: %s";
+    private static final String RELATION_CONDITION_PREFIX = "Invalid relation condition at %s: ";
+    static final String RELATION_COLUMN_REQUIRED = RELATION_CONDITION_PREFIX + "Expected a non-blank column name.";
+    static final String RELATION_VALUE_INVALID = RELATION_CONDITION_PREFIX + "Expected " + SCHEMA_SCALAR + ".";
+    static final String RELATION_CONDITIONS_REQUIRED = RELATION_CONDITION_PREFIX + "Expected a non-empty list.";
+    static final String RELATION_CONDITION_NULL = RELATION_CONDITION_PREFIX + "Conditions cannot be null.";
+    static final String RELATION_KEY_REQUIRED = RELATION_CONDITION_PREFIX + "At least one column pair is required.";
+    static final String RELATION_CONDITIONS_MIXED =
+            RELATION_CONDITION_PREFIX + "Do not mix on with top-level fromColumn or toColumn.";
+    static final String RELATION_OPERATOR_INVALID = RELATION_CONDITION_PREFIX + "Only eq is supported.";
+    static final String RELATION_OPERAND_INVALID =
+            RELATION_CONDITION_PREFIX + "Expected exactly one of fromColumn or value.";
     /**
      * 默认连接类型不合法。
      */

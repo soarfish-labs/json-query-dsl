@@ -2,6 +2,8 @@ package org.jsonquerydsl.ast;
 
 import org.jsonquerydsl.error.DslErrors;
 import org.jsonquerydsl.internal.BuiltinOperator;
+import org.jsonquerydsl.internal.KeyPath;
+import org.jsonquerydsl.internal.QueryKeys;
 
 import java.util.List;
 
@@ -24,20 +26,20 @@ public final class QuerySpecValidator {
      * 使用给定查询列表上限校验结构化查询的标识符、列表项和条件树。
      */
     public static void validate(QuerySpec spec, QueryLimits limits) {
-        checkRequiredText("query", "table", spec.table());
+        checkRequiredText(QueryKeys.QUERY_PATH, QueryKeys.TABLE, spec.table());
         validateListLimits(spec, limits);
-        checkReferences("query.select", spec.select());
+        checkReferences(QueryKeys.SELECT_PATH, spec.select());
         checkJoins(spec.joins());
-        checkReferences("query.groupBy", spec.groupBy());
-        checkReferences("query.metrics", spec.metrics());
+        checkReferences(QueryKeys.GROUP_BY_PATH, spec.groupBy());
+        checkReferences(QueryKeys.METRICS_PATH, spec.metrics());
         validateProjection(spec);
         checkOrders(spec.orderBy());
 
         if (spec.where() != null) {
-            validateCondition(spec.where(), "query.where");
+            validateCondition(spec.where(), QueryKeys.WHERE_PATH);
         }
         if (spec.having() != null) {
-            checkCondition(spec.having(), "query.having", 1, false);
+            checkCondition(spec.having(), QueryKeys.HAVING_PATH, 1, false);
         }
     }
 
@@ -45,10 +47,10 @@ public final class QuerySpecValidator {
      * 校验请求中显式选择、指标、分组和排序列表的长度。
      */
     public static void validateListLimits(QuerySpec spec, QueryLimits limits) {
-        checkListLimit("query.select", spec.select().size(), limits.maxSelectFields());
-        checkListLimit("query.metrics", spec.metrics().size(), limits.maxMetrics());
-        checkListLimit("query.groupBy", spec.groupBy().size(), limits.maxGroupBy());
-        checkListLimit("query.orderBy", spec.orderBy().size(), limits.maxOrderBy());
+        checkListLimit(QueryKeys.SELECT_PATH, spec.select().size(), limits.maxSelectFields());
+        checkListLimit(QueryKeys.METRICS_PATH, spec.metrics().size(), limits.maxMetrics());
+        checkListLimit(QueryKeys.GROUP_BY_PATH, spec.groupBy().size(), limits.maxGroupBy());
+        checkListLimit(QueryKeys.ORDER_BY_PATH, spec.orderBy().size(), limits.maxOrderBy());
     }
 
     private static void checkListLimit(String path, int actual, int limit) {
@@ -99,14 +101,14 @@ public final class QuerySpecValidator {
         checkJoinCount(joins.size());
         int index = 0;
         for (JoinSpec join : joins) {
-            String path = "query.joins[" + index + "]";
+            String path = KeyPath.index(QueryKeys.JOINS_PATH, index);
             if (join == null) {
                 throw DslErrors.nullJoinItem(path);
             }
-            checkRequiredText(path, "relation", join.relation());
-            checkRequiredText(path, "alias", join.alias());
+            checkRequiredText(path, QueryKeys.RELATION, join.relation());
+            checkRequiredText(path, QueryKeys.ALIAS, join.alias());
             if (join.from() != null) {
-                checkRequiredText(path, "from", join.from());
+                checkRequiredText(path, QueryKeys.FROM, join.from());
             }
             index++;
         }
@@ -115,11 +117,11 @@ public final class QuerySpecValidator {
     private static void checkOrders(List<OrderSpec> orders) {
         int index = 0;
         for (OrderSpec order : orders) {
-            String path = "query.orderBy[" + index + "]";
+            String path = KeyPath.index(QueryKeys.ORDER_BY_PATH, index);
             if (order == null) {
                 throw DslErrors.nullOrderItem(path);
             }
-            checkRequiredText(path, "field", order.field());
+            checkRequiredText(path, QueryKeys.FIELD, order.field());
             index++;
         }
     }
@@ -184,7 +186,7 @@ public final class QuerySpecValidator {
                 if (!allowExists) {
                     throw DslErrors.existsRequiresWhere(path);
                 }
-                checkRequiredText(path, "relation", node.relation());
+                checkRequiredText(path, QueryKeys.RELATION, node.relation());
                 if (children.size() > 1) {
                     throw DslErrors.existsWhereCount(path);
                 }
@@ -200,13 +202,13 @@ public final class QuerySpecValidator {
     }
 
     private static void checkComparison(FilterNode node, String path) {
-        checkRequiredText(path, "field", node.field());
+        checkRequiredText(path, QueryKeys.FIELD, node.field());
         FilterOperator operator = node.operator();
         if (operator == null) {
-            throw DslErrors.missingField(path, "op");
+            throw DslErrors.missingField(path, QueryKeys.OP);
         }
         String symbol = operator.symbol();
-        checkRequiredText(path, "op", symbol);
+        checkRequiredText(path, QueryKeys.OP, symbol);
         BuiltinOperator builtin = BuiltinOperator.find(symbol);
         OperatorArity arity = builtin == null ? operator.arity() : builtin.arity();
         if (arity == null) {
@@ -222,7 +224,7 @@ public final class QuerySpecValidator {
             int index = 0;
             for (Object value : values) {
                 if (value == null) {
-                    throw DslErrors.nullScalar(path + ".values[" + index + "]");
+                    throw DslErrors.nullScalar(KeyPath.index(KeyPath.child(path, QueryKeys.VALUES), index));
                 }
                 index++;
             }
@@ -244,11 +246,11 @@ public final class QuerySpecValidator {
     private static String childPath(FilterNode.Kind kind, String path, int index) {
         switch (kind) {
             case NOT:
-                return path + ".item";
+                return KeyPath.child(path, QueryKeys.ITEM);
             case EXISTS:
-                return path + ".where";
+                return KeyPath.child(path, QueryKeys.WHERE);
             default:
-                return path + ".items[" + index + "]";
+                return KeyPath.index(KeyPath.child(path, QueryKeys.ITEMS), index);
         }
     }
 }
