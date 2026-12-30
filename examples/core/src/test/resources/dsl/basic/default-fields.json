@@ -1,0 +1,5 @@
+{
+  "table": "customer",
+  "where": {"type": "compare", "field": "status", "op": "eq", "value": "ACTIVE"},
+  "orderBy": ["id"]
+}

@@ -287,6 +287,15 @@ public final class DslErrors {
         return invalid(DslMessages.METRIC_UNKNOWN, metric);
     }
 
+    /**
+     * 报告聚合指标与源字段类型不兼容。
+     */
+    public static IllegalArgumentException invalidMetricFieldType(
+            String metric, Enum<?> actual, Set<? extends Enum<?>> supported
+    ) {
+        return invalid(DslMessages.METRIC_FIELD_TYPE_INVALID, metric, actual, supported);
+    }
+
     public static IllegalArgumentException parameterLimitExceeded(int limit, int count) {
         return invalid(DslMessages.PARAM_LIMIT_EXCEEDED, limit, count);
     }

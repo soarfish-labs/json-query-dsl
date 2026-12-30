@@ -1,0 +1,64 @@
+# DSL 和 Java 扩展
+
+先看 [分页](src/test/resources/dsl/basic/page.json)、[六种聚合](src/test/resources/dsl/aggregate/summary.json) 或 [Java 扩展](#java-扩展)。示例使用[客户、订单、退款三张表](src/test/resources/dsl/schema.yml)和[固定数据](src/test/resources/dsl/data.sql)。
+
+## 运行
+
+在仓库根目录安装当前源码构建的 SDK，再运行示例。
+
+```sh
+mvn install
+mvn -f examples/core/pom.xml test
+```
+
+在 IDE 中运行下表中的测试方法，也可以用 Maven 单独运行金额极差示例。
+
+```sh
+mvn -f examples/core/pom.xml "-Dtest=CompilationTest#amountRangeMetric" test
+```
+
+[DslTest](src/test/java/org/jsonquerydsl/examples/DslTest.java) 列出预期结果，[Examples](src/test/java/org/jsonquerydsl/examples/Examples.java) 展示 JDBC 参数绑定。
+
+```java
+QuerySchema schema = YamlQuerySchema.fromClasspath("/dsl/schema.yml");
+DslEngine engine = DslEngine.builder().schema(schema).build();
+SqlPlan plan = engine.query(json);  // json 为下方内置查询的 JSON 文本
+```
+
+## DSL
+
+| 场景 | 打开 JSON | 看点 |
+| --- | --- | --- |
+| 选列 | [指定列](src/test/resources/dsl/basic/projection.json) · [省略 select](src/test/resources/dsl/basic/default-fields.json) | 逻辑字段映射。省略 `select` 时只返回主表允许返回的字段 |
+| 分页 | [普通分页](../spring-boot/src/test/resources/page.json) · [跳过总数](src/test/resources/dsl/basic/page.json) | 页码从 1 开始。`countMode` 设为 `NONE` 时只查当前页 |
+| 条件 | [组合逻辑](src/test/resources/dsl/filter/logic.json) | `and`、`or`、`not`、`eq`、`like`、`is_null` |
+| 取值 | [列表和闭区间](src/test/resources/dsl/filter/lists.json) · [半开区间](src/test/resources/dsl/filter/range.json) | `in`、`not_in`、`between` 用 `values`，`neq`、`gte`、`lt` 用 `value` |
+| 存在性 | [嵌套 exists](src/test/resources/dsl/filter/exists.json) | 找有退款金额 ≤ 20 的客户，每位客户只返回一次 |
+| 关联 | [LEFT](src/test/resources/dsl/join/left.json) · [多级 INNER](src/test/resources/dsl/join/multi.json) | 保留没有订单的客户，或用 `alias` 和 `from` 连接到退款表 |
+| 对账 | [RIGHT](src/test/resources/dsl/join/right.json) · [FULL](src/test/resources/dsl/join/full.json) | 查找无订单的退款，或保留两边的未匹配记录 |
+| 整表统计 | [六种聚合](src/test/resources/dsl/aggregate/summary.json) | 6 笔订单、4 位客户，金额合计 600、平均 100、最小 30、最大 200 |
+| 分组统计 | [按城市汇总](src/test/resources/dsl/aggregate/by-city.json) · [分组分页](../mybatis-provider/src/main/resources/query.json) | `where` 先筛明细，`having` 再筛分组。汇总示例按指标排序 |
+| 自定义 | [忽略大小写](src/test/resources/dsl/custom/ieq.json) · [金额极差](src/test/resources/dsl/custom/amount-range.json) | 先注册下方对应的运算符或指标 |
+
+`record_count` 统计输入行数，`count_distinct:customerId` 统计去重客户数。`sum`、`avg`、`min`、`max` 分别计算合计、平均值、最小值和最大值。
+
+`countSql()` 统计分页前的结果行数。整表统计示例返回 1 行，分组分页示例统计通过 `having` 的分组数。
+
+## Java 扩展
+
+| 分类 | 运行方法 | 用法 |
+| --- | --- | --- |
+| 元数据 | [fieldPermissions](src/test/java/org/jsonquerydsl/examples/EngineTest.java#L56) | 用 `InMemoryQuerySchema` 设置 `queryable` 和 `returnable` |
+| 元数据 | [customerOnlySchema](src/test/java/org/jsonquerydsl/examples/EngineTest.java#L79) | 实现 `QuerySchema`，按入口限制可见表和关联 |
+| 输入与限额 | [mapToPlan](src/test/java/org/jsonquerydsl/examples/EngineTest.java#L32) | `parse(Map)` → 修改 `QuerySpec` → `compile`，配置 `QueryLimits`、读取 `pageNote()` |
+| 解析 | [acceptTraceIdAndSetPageDefault](src/test/java/org/jsonquerydsl/examples/ParsingTest.java#L29) | `ParseInterceptor` 补默认值，`UnknownKeyHandler` 只放行顶层 `traceId` |
+| 运算符 | [compareCleanedTextIgnoringCase](src/test/java/org/jsonquerydsl/examples/ParsingTest.java#L61) | `ScalarCoercion` 清理输入，`FilterOperator` + `OperatorRenderer` 注册 `ieq` |
+| 指标 | [amountRangeMetric](src/test/java/org/jsonquerydsl/examples/CompilationTest.java#L33) | `MetricFunction` 用 `ColumnResolver` 取列，计算金额极差 200 − 30 = 170 |
+| 服务端条件 | [customerFilters](src/test/java/org/jsonquerydsl/examples/CompilationTest.java#L66) | `PredicateContributor` 返回条件树，`ClauseContributor` 用 `ctx.bind` 绑定 SQL 参数 |
+| 编译 | [lookupInterceptor](src/test/java/org/jsonquerydsl/examples/CompilationTest.java#L88) | `CompileInterceptor` 编译前关闭计数，编译后读取列数 |
+| 表名与方言 | [fullJoinWithBusinessAliases](src/test/java/org/jsonquerydsl/examples/DialectTest.java#L27) | `SqlTableNaming.provided` 自定义 SQL 别名，切换 PostgreSQL、Oracle、SQL Server |
+| 分页方言 | [offsetFirstPagination](src/test/java/org/jsonquerydsl/examples/DialectTest.java#L50) | 实现 `SqlDialect`，按占位符顺序先绑定偏移量再绑定条数 |
+
+同类拦截器按 `order()` 从小到大执行前置方法，后置方法顺序相反。自定义指标请避开内置名称，注册表使用第一个匹配项。
+
+默认使用 H2。全连接示例只检查三种方言生成的 SQL。更多规则见 [DSL 参考](../../docs/query-dsl.md)。

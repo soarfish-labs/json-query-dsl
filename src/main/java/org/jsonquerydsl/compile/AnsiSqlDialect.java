@@ -93,7 +93,7 @@ public final class AnsiSqlDialect implements SqlDialect {
         return quoteIdentifier(identifier);
     }
 
-    private static String quoteIdentifier(String identifier) {
+    static String quoteIdentifier(String identifier) {
         return "\"" + identifier.replace("\"", "\"\"") + "\"";
     }
 }

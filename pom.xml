@@ -5,7 +5,7 @@
 
     <groupId>io.github.soarfishlabs</groupId>
     <artifactId>json-query-to-sql</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0-SNAPSHOT</version>
     <name>JSON Query to SQL</name>
     <description>A Java library that compiles structured JSON queries into parameterized SQL.</description>
     <url>https://github.com/soarfishlabs/json-query-to-sql</url>
@@ -35,6 +35,10 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>8</maven.compiler.release>
+        <mysql.it>false</mysql.it>
+        <postgresql.it>false</postgresql.it>
+        <oracle.it>false</oracle.it>
+        <sqlserver.it>false</sqlserver.it>
     </properties>
 
     <dependencies>
@@ -90,6 +94,14 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>2.22.2</version>
+                <configuration>
+                    <systemPropertyVariables>
+                        <jsonquerydsl.mysql.integration.enabled>${mysql.it}</jsonquerydsl.mysql.integration.enabled>
+                        <jsonquerydsl.postgresql.integration.enabled>${postgresql.it}</jsonquerydsl.postgresql.integration.enabled>
+                        <jsonquerydsl.oracle.integration.enabled>${oracle.it}</jsonquerydsl.oracle.integration.enabled>
+                        <jsonquerydsl.sqlserver.integration.enabled>${sqlserver.it}</jsonquerydsl.sqlserver.integration.enabled>
+                    </systemPropertyVariables>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.jacoco</groupId>
@@ -212,6 +224,9 @@
         </profile>
         <profile>
             <id>mysql-it</id>
+            <properties>
+                <mysql.it>true</mysql.it>
+            </properties>
             <dependencies>
                 <dependency>
                     <groupId>com.mysql</groupId>
@@ -220,19 +235,48 @@
                     <scope>test</scope>
                 </dependency>
             </dependencies>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-surefire-plugin</artifactId>
-                        <configuration>
-                            <systemPropertyVariables>
-                                <jsonquerydsl.mysql.integration.enabled>true</jsonquerydsl.mysql.integration.enabled>
-                            </systemPropertyVariables>
-                        </configuration>
-                    </plugin>
-                </plugins>
-            </build>
+        </profile>
+        <profile>
+            <id>postgresql-it</id>
+            <properties>
+                <postgresql.it>true</postgresql.it>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.postgresql</groupId>
+                    <artifactId>postgresql</artifactId>
+                    <version>42.7.15</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>oracle-it</id>
+            <properties>
+                <oracle.it>true</oracle.it>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>com.oracle.database.jdbc</groupId>
+                    <artifactId>ojdbc8</artifactId>
+                    <version>23.26.4.0.0</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>sqlserver-it</id>
+            <properties>
+                <sqlserver.it>true</sqlserver.it>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>com.microsoft.sqlserver</groupId>
+                    <artifactId>mssql-jdbc</artifactId>
+                    <version>13.6.3.jre8</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
         </profile>
     </profiles>
 </project>

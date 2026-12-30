@@ -1,0 +1,18 @@
+{
+  "table": "customer",
+  "select": ["id", "displayName"],
+  "where": {
+    "type": "and",
+    "items": [
+      {"type": "not", "item": {"type": "compare", "field": "status", "op": "eq", "value": "INACTIVE"}},
+      {
+        "type": "or",
+        "items": [
+          {"type": "compare", "field": "displayName", "op": "like", "value": "A%"},
+          {"type": "compare", "field": "city", "op": "is_null"}
+        ]
+      }
+    ]
+  },
+  "orderBy": ["id"]
+}

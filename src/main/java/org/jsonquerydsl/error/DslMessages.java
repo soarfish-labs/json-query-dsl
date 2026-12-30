@@ -274,6 +274,8 @@ public final class DslMessages {
      * 指标不支持。
      */
     public static final String METRIC_UNKNOWN = "Unsupported metric \"%s\".";
+    static final String METRIC_FIELD_TYPE_INVALID =
+            "Metric \"%s\" does not support field type %s. Expected one of %s.";
     /**
      * 分组查询须包含统计指标。
      */

@@ -1,0 +1,6 @@
+{
+  "table": "purchase",
+  "joins": [{"relation": "refunds", "alias": "r", "type": "FULL"}],
+  "select": ["id", "amount", "r.id", "r.amount"],
+  "orderBy": ["id", "r.id"]
+}

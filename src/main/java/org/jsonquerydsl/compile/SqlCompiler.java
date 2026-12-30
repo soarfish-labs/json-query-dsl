@@ -254,12 +254,12 @@ public final class SqlCompiler {
                 projection.havingExpressions.put(group, ref);
             }
 
-            ColumnResolver resolver = fieldId -> ref(resolve(main, fieldId, false));
+            ColumnResolver resolver = metricColumns(main);
             for (String metric : spec.metrics()) {
                 MetricFunction function = metrics.resolve(metric);
                 String expression = function.render(metric, resolver, dialect);
                 projection.add(expression + " AS " + dialect.quoteAlias(metric),
-                        new ResultColumn(metric, null, true, function.resultType(metric)));
+                        new ResultColumn(metric, null, true, function.resultType(metric, resolver)));
                 projection.outputNames.add(metric);
                 projection.metricNames.add(metric);
                 projection.havingExpressions.put(metric, expression);
@@ -290,6 +290,29 @@ public final class SqlCompiler {
             projection.outputNames.add(select);
         }
         return projection;
+    }
+
+    /**
+     * 同一查询内，指标表达式和结果类型共用字段解析结果。
+     */
+    private ColumnResolver metricColumns(Scope scope) {
+        return new ColumnResolver() {
+            private final Map<String, Resolved> fields = new LinkedHashMap<>();
+
+            private Resolved field(String fieldId) {
+                return fields.computeIfAbsent(fieldId, id -> resolve(scope, id, false));
+            }
+
+            @Override
+            public String columnRef(String fieldId) {
+                return ref(field(fieldId));
+            }
+
+            @Override
+            public FieldSchema fieldSchema(String fieldId) {
+                return field(fieldId).field;
+            }
+        };
     }
 
     private Resolved resolveProjection(Scope scope, String reference, boolean queryable) {
@@ -365,7 +388,7 @@ public final class SqlCompiler {
 
     private String buildOrderBy(QuerySpec spec, Scope main, Projections projection) {
         if (spec.orderBy().isEmpty()) {
-            return "";
+            return dialect.defaultOrderBy();
         }
         List<String> items = new ArrayList<>();
         for (OrderSpec order : spec.orderBy()) {
@@ -397,8 +420,7 @@ public final class SqlCompiler {
             return selectCount + fromWhere;
         }
 
-        String innerProjection = projection.groupItems.isEmpty()
-                ? dialect.countExpression() : dialect.countDerivedExpression();
+        String innerProjection = dialect.countSubqueryProjection(!projection.groupItems.isEmpty());
         return selectCount + " FROM (SELECT " + innerProjection + queryBody + ") " + dialect.countAlias();
     }
 

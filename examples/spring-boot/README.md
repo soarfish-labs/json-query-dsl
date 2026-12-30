@@ -4,9 +4,10 @@
 
 ## 启动
 
-在仓库根目录启动服务。Maven 会从中央仓库下载 SDK。
+在仓库根目录安装当前 SDK，再启动服务。
 
 ```sh
+mvn install
 mvn -f examples/spring-boot/pom.xml spring-boot:run
 ```
 

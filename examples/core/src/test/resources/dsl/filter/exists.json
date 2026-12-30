@@ -1,0 +1,13 @@
+{
+  "table": "customer",
+  "select": ["id", "displayName"],
+  "where": {
+    "type": "exists",
+    "relation": "purchases",
+    "where": {
+      "type": "exists",
+      "relation": "refunds",
+      "where": {"type": "compare", "field": "amount", "op": "lte", "value": 20}
+    }
+  }
+}

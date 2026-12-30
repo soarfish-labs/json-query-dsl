@@ -1,0 +1,11 @@
+{
+  "table": "purchase",
+  "metrics": [
+    "record_count",
+    "count_distinct:customerId",
+    "sum:amount",
+    "avg:amount",
+    "min:amount",
+    "max:amount"
+  ]
+}

@@ -23,4 +23,11 @@ public interface MetricFunction {
     default FieldType resultType(String metric) {
         return FieldType.DECIMAL;
     }
+
+    /**
+     * 结合字段类型确定结果列类型。默认沿用 {@link #resultType(String)}。
+     */
+    default FieldType resultType(String metric, ColumnResolver columns) {
+        return resultType(metric);
+    }
 }

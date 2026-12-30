@@ -4,7 +4,10 @@ import org.jsonquerydsl.DslEngine;
 import org.jsonquerydsl.QuerySchemaFixture;
 import org.jsonquerydsl.ast.FieldType;
 import org.jsonquerydsl.compile.MySqlDialect;
+import org.jsonquerydsl.compile.OracleDialect;
+import org.jsonquerydsl.compile.PostgreSqlDialect;
 import org.jsonquerydsl.compile.SqlPlan;
+import org.jsonquerydsl.compile.SqlServerDialect;
 import org.jsonquerydsl.compile.SqlTableNaming;
 import org.jsonquerydsl.compile.spi.SqlDialect;
 import org.jsonquerydsl.schema.JoinType;
@@ -17,12 +20,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -121,7 +127,7 @@ class SqlDialectTest {
     }
 
     @Test
-    @DisplayName("Rejects FULL JOIN in built-in dialects while preserving support for custom dialects")
+    @DisplayName("Rejects FULL JOIN in the default and MySQL dialects")
     void query_fullJoin_checksConfiguredDialectCapability() {
         QuerySchema schema = QuerySchemaFixture.build();
         DslEngine mysql = DslEngine.builder().schema(schema).dialect(new MySqlDialect()).build();
@@ -135,6 +141,46 @@ class SqlDialectTest {
         assertEquals(error, assertThrows(IllegalArgumentException.class, () -> defaultDialect.query(dsl)).getMessage());
         assertEquals("SELECT \"t\".\"id\" AS \"id\" FROM \"customer\" \"t\" FULL JOIN \"purchase\" \"t1\""
                 + " ON \"t\".\"id\" = \"t1\".\"customer_id\" LIMIT ? OFFSET ?", custom.query(dsl).sql());
+    }
+
+    static Stream<Arguments> fullJoinDialects() {
+        return Stream.of(
+                Arguments.of(new PostgreSqlDialect(), "\"sales\".\"Order\"", "\"a\"\"b]\"", " LIMIT ? OFFSET ?"),
+                Arguments.of(new OracleDialect(), "\"sales\".\"Order\"", "\"a\"\"b]\"", " OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"),
+                Arguments.of(new SqlServerDialect(), "[sales].[Order]", "[a\"b]]]", " OFFSET ? ROWS FETCH NEXT ? ROWS ONLY")
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("fullJoinDialects")
+    void quotesIdentifiersAndPaginatesFullJoins(SqlDialect dialect, String qualified, String escaped, String page) {
+        assertEquals(qualified, dialect.quoteTableName("sales.Order"));
+        assertEquals(escaped, dialect.quote("a\"b]"));
+        DslEngine engine = DslEngine.builder().schema(QuerySchemaFixture.build()).dialect(dialect).build();
+        SqlPlan plan = engine.query("{\"table\":\"customer\",\"select\":[\"p.amount\"],"
+                + "\"joins\":[{\"relation\":\"customer_purchases\",\"alias\":\"p\",\"type\":\"FULL\"}],"
+                + "\"orderBy\":[\"p.amount\"]}");
+
+        String amount = dialect.quote("t1") + "." + dialect.quote("amount");
+        String from = " FROM " + dialect.quote("customer") + " " + dialect.quote("t")
+                + " FULL JOIN " + dialect.quote("purchase") + " " + dialect.quote("t1")
+                + " ON " + dialect.quote("t") + "." + dialect.quote("id") + " = "
+                + dialect.quote("t1") + "." + dialect.quote("customer_id");
+        assertEquals("SELECT " + amount + " AS " + dialect.quote("p.amount") + from
+                + " ORDER BY " + dialect.quote("p.amount") + " ASC" + page, plan.sql());
+        assertEquals("SELECT COUNT(1)" + from, plan.countSql());
+    }
+
+    @Test
+    void sqlServerNamesDerivedColumnsAndAddsDefaultOrderingOnlyToThePage() {
+        DslEngine engine = DslEngine.builder().schema(QuerySchemaFixture.build()).dialect(new SqlServerDialect()).build();
+        SqlPlan plan = engine.query("{\"table\":\"customer\",\"metrics\":[\"sum:age\",\"avg:age\",\"min:age\"]}");
+
+        assertEquals("SELECT SUM(CAST([t].[age] AS DECIMAL(38, 0))) AS [sum:age], "
+                + "AVG(CAST([t].[age] AS DECIMAL(38, 0))) AS [avg:age], MIN([t].[age]) AS [min:age]"
+                + " FROM [customer] [t] ORDER BY (SELECT NULL) OFFSET ? ROWS FETCH NEXT ? ROWS ONLY", plan.sql());
+        assertEquals(Arrays.asList(0L, 20), plan.parameters());
+        assertEquals("SELECT COUNT(1) FROM (SELECT COUNT(1) AS [n] FROM [customer] [t]) dsl_cnt", plan.countSql());
     }
 
     @Test

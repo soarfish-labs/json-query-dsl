@@ -1,0 +1,13 @@
+{
+  "table": "purchase",
+  "select": ["id", "amount"],
+  "where": {
+    "type": "and",
+    "items": [
+      {"type": "compare", "field": "status", "op": "neq", "value": "CANCELLED"},
+      {"type": "compare", "field": "amount", "op": "gte", "value": 60},
+      {"type": "compare", "field": "amount", "op": "lt", "value": 120}
+    ]
+  },
+  "orderBy": ["id"]
+}

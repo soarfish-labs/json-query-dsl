@@ -4,9 +4,10 @@
 
 ## 运行
 
-在仓库根目录运行示例。Maven 会从中央仓库下载 SDK。
+在仓库根目录安装当前 SDK，再运行示例。
 
 ```sh
+mvn install
 mvn -f examples/mybatis-provider/pom.xml compile exec:java
 ```
 

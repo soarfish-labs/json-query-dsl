@@ -34,6 +34,8 @@ jobs:
           cache: maven
       - name: Verify and install the SDK
         run: bash .github/scripts/verify-maven.sh install
+      - name: Run the DSL and extension examples
+        run: bash .github/scripts/verify-maven.sh -f examples/core/pom.xml test
       - name: Verify the MyBatis example
         run: bash .github/scripts/verify-maven.sh -f examples/mybatis-provider/pom.xml verify
       - name: Verify the Spring Boot example
@@ -58,10 +60,12 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &jdbc-checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - &jdbc-java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -73,10 +77,93 @@ jobs:
           JSON_QUERY_DSL_MYSQL_USER: query_test
           JSON_QUERY_DSL_MYSQL_PASSWORD: ci_test_password
 
+  postgresql:
+    name: Verify with PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgresql:
+        image: postgres:17
+        env:
+          POSTGRES_DB: jsonquerydsl_test
+          POSTGRES_USER: query_test
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U query_test -d jsonquerydsl_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - *jdbc-checkout
+      - *jdbc-java
+      - run: bash .github/scripts/verify-maven.sh -Ppostgresql-it verify
+        env:
+          JSON_QUERY_DSL_POSTGRESQL_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgresql.ports[5432] }}/jsonquerydsl_test?connectTimeout=8&socketTimeout=15
+          JSON_QUERY_DSL_POSTGRESQL_USER: query_test
+          JSON_QUERY_DSL_POSTGRESQL_PASSWORD: ci_test_password
+
+  oracle:
+    name: Verify with Oracle Database Free
+    runs-on: ubuntu-latest
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: CiAdminPassword42
+          APP_USER: query_test
+          APP_USER_PASSWORD: CiTestPassword42
+        ports:
+          - 1521/tcp
+        options: >-
+          --health-cmd=healthcheck.sh
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - *jdbc-checkout
+      - *jdbc-java
+      - run: bash .github/scripts/verify-maven.sh -Poracle-it verify
+        env:
+          JSON_QUERY_DSL_ORACLE_URL: jdbc:oracle:thin:@//127.0.0.1:${{ job.services.oracle.ports[1521] }}/FREEPDB1
+          JSON_QUERY_DSL_ORACLE_USER: query_test
+          JSON_QUERY_DSL_ORACLE_PASSWORD: CiTestPassword42
+
+  sqlserver:
+    name: Verify with SQL Server 2022
+    if: vars.ACCEPT_SQLSERVER_EULA == 'Y'
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: ${{ vars.ACCEPT_SQLSERVER_EULA }}
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: CiTestPassword42
+        ports:
+          - 1433/tcp
+        options: >-
+          --health-cmd="SQLCMDPASSWORD=$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 3 -Q 'SELECT 1'"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - *jdbc-checkout
+      - *jdbc-java
+      - run: bash .github/scripts/verify-maven.sh -Psqlserver-it verify
+        env:
+          JSON_QUERY_DSL_SQLSERVER_URL: jdbc:sqlserver://127.0.0.1:${{ job.services.sqlserver.ports[1433] }};databaseName=tempdb;encrypt=true;trustServerCertificate=true;loginTimeout=8;socketTimeout=15000
+          JSON_QUERY_DSL_SQLSERVER_USER: sa
+          JSON_QUERY_DSL_SQLSERVER_PASSWORD: CiTestPassword42
+
   publish:
     name: Publish SDK to Maven Central
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
-    needs: [verify, mysql]
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != '' &&
+      !cancelled() && needs.verify.result == 'success' && needs.mysql.result == 'success' &&
+      needs.postgresql.result == 'success' && needs.oracle.result == 'success' &&
+      (needs.sqlserver.result == 'success' || (vars.ACCEPT_SQLSERVER_EULA != 'Y' && needs.sqlserver.result == 'skipped'))
+    needs: [verify, mysql, postgresql, oracle, sqlserver]
     runs-on: ubuntu-latest
     concurrency: maven-central
     steps:
