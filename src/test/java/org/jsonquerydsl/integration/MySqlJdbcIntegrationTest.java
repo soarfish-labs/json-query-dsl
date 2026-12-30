@@ -8,6 +8,7 @@ import org.jsonquerydsl.compile.SqlPlan;
 import org.jsonquerydsl.compile.SqlTableNaming;
 import org.jsonquerydsl.schema.Cardinality;
 import org.jsonquerydsl.schema.JoinType;
+import org.jsonquerydsl.schema.RelationCondition;
 import org.jsonquerydsl.schema.RelationSchema;
 import org.jsonquerydsl.schema.TableSchema;
 import org.jsonquerydsl.schema.memory.InMemoryFieldSchema;
@@ -70,8 +71,11 @@ class MySqlJdbcIntegrationTest {
                 statement.executeUpdate("INSERT INTO " + CUSTOMER + " VALUES "
                         + "(1, 'Paris', 30, 0), (2, 'Paris', 30, 0), (3, 'Paris', 40, 7), "
                         + "(4, 'Berlin', 20, 9), (5, 'Berlin', 25, 10), (6, 'Rome', 35, 11), (7, 'Rome', 10, 12)");
-                statement.execute("CREATE TEMPORARY TABLE " + PURCHASE + " (customer_id INT, amount DECIMAL(10, 2))");
-                statement.executeUpdate("INSERT INTO " + PURCHASE + " VALUES (1, 12.50), (1, 18.75), (2, 21.00)");
+                statement.execute("CREATE TEMPORARY TABLE " + PURCHASE
+                        + " (customer_id INT, city VARCHAR(30), amount DECIMAL(10, 2), deleted INT)");
+                statement.executeUpdate("INSERT INTO " + PURCHASE + " VALUES "
+                        + "(1, 'Paris', 12.50, 0), (1, 'Paris', 18.75, 0), (2, 'Paris', 21.00, 0), "
+                        + "(1, 'Rome', 90.00, 0), (1, 'Paris', 95.00, 1)");
             }
         } catch (SQLException ex) {
             throw jdbcFailure("open connection or create temporary tables", ex);
@@ -193,6 +197,8 @@ class MySqlJdbcIntegrationTest {
                 + "\"orderBy\":[\"id\",\"p.amount DESC\"],\"pageSize\":1}");
         spec.setTable(customer);
         SqlPlan plan = qualifiedEngine.compile(spec);
+        assertEquals(Arrays.asList(0, 3, 1, 0L), plan.parameters());
+        assertEquals(Arrays.asList(0, 3), plan.countParameters());
 
         try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
             bind(statement, plan.parameters());
@@ -218,9 +224,11 @@ class MySqlJdbcIntegrationTest {
         ));
         TableSchema purchaseSchema = new InMemoryTableSchema(purchase, "p",
                 Collections.singletonList(new InMemoryFieldSchema("amount", "amount", FieldType.DECIMAL, true, true)));
-        RelationSchema relation = new InMemoryRelationSchema(
-                RELATION, customer, purchase, "id", "customer_id", Cardinality.ONE_TO_MANY, JoinType.LEFT
-        );
+        RelationSchema relation = new InMemoryRelationSchema(RELATION, customer, purchase, Arrays.asList(
+                RelationCondition.columns("id", "customer_id"),
+                RelationCondition.columns("city", "city"),
+                RelationCondition.fixed("deleted", 0)
+        ), Cardinality.ONE_TO_MANY, JoinType.LEFT);
         return DslEngine.builder()
                 .schema(new InMemoryQuerySchema(Arrays.asList(customerSchema, purchaseSchema),
                         Collections.singletonList(relation)))
