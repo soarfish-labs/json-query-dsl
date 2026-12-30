@@ -12,46 +12,22 @@ import org.jsonquerydsl.ast.QuerySpecValidator;
 import org.jsonquerydsl.error.DslAssert;
 import org.jsonquerydsl.error.DslErrors;
 import org.jsonquerydsl.error.DslMessages;
+import org.jsonquerydsl.internal.KeyPath;
+import org.jsonquerydsl.internal.QueryKeys;
 import org.jsonquerydsl.parse.spi.ParseInterceptor;
+import org.jsonquerydsl.schema.JoinType;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * 解析查询 JSON 并执行解析拦截器。
  */
 public final class DslParser {
 
-    private static final String QUERY_PATH = "query";
-
-    private static final String TABLE = "table";
-    private static final String JOINS = "joins";
-    private static final String SELECT = "select";
-    private static final String WHERE = "where";
-    private static final String GROUP_BY = "groupBy";
-    private static final String METRICS = "metrics";
-    private static final String HAVING = "having";
-    private static final String ORDER_BY = "orderBy";
-    private static final String PAGE_NUM = "pageNum";
-    private static final String PAGE_SIZE = "pageSize";
-    private static final String COUNT_MODE = "countMode";
-
-    private static final String RELATION = "relation";
-    private static final String ALIAS = "alias";
-    private static final String FROM = "from";
-    private static final String TYPE = "type";
-
-    private static final String FIELD = "field";
-    private static final String DIRECTION = "direction";
-
-    private static final Set<String> ROOT_KEYS = FilterNodeParser.keys(
-            TABLE, JOINS, SELECT, WHERE, GROUP_BY, METRICS, HAVING, ORDER_BY, PAGE_NUM, PAGE_SIZE, COUNT_MODE
-    );
-    private static final Set<String> ORDER_KEYS = FilterNodeParser.keys(FIELD, DIRECTION);
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     static {
@@ -72,7 +48,7 @@ public final class DslParser {
      */
     public DslParser(ParseContext ctx, QueryLimits limits) {
         this.ctx = ctx;
-        this.limits = Objects.requireNonNull(limits, "query limits");
+        this.limits = Objects.requireNonNull(limits, DslMessages.QUERY_LIMITS_REQUIRED);
     }
 
     /**
@@ -114,24 +90,24 @@ public final class DslParser {
     private QuerySpec doParse(String text) {
         JsonNode root = readQueryObject(text);
         QuerySpec spec = new QuerySpec();
-        spec.setTable(FilterNodeParser.requireTextField(root, TABLE, QUERY_PATH, ctx));
-        if (root.has(COUNT_MODE)) {
-            String countMode = FilterNodeParser.requireTextField(root, COUNT_MODE, QUERY_PATH, ctx);
+        spec.setTable(FilterNodeParser.requireTextField(root, QueryKeys.TABLE, QueryKeys.QUERY_PATH, ctx));
+        if (root.has(QueryKeys.COUNT_MODE)) {
+            String countMode = FilterNodeParser.requireTextField(root, QueryKeys.COUNT_MODE, QueryKeys.QUERY_PATH, ctx);
             spec.setCountMode(countMode.toUpperCase(Locale.ROOT));
         }
 
-        spec.setSelect(textList(root, SELECT));
-        spec.setJoins(parseJoins(root.get(JOINS)));
-        spec.setGroupBy(textList(root, GROUP_BY));
-        spec.setMetrics(textList(root, METRICS));
+        spec.setSelect(textList(root, QueryKeys.SELECT));
+        spec.setJoins(parseJoins(root.get(QueryKeys.JOINS)));
+        spec.setGroupBy(textList(root, QueryKeys.GROUP_BY));
+        spec.setMetrics(textList(root, QueryKeys.METRICS));
         QuerySpecValidator.validateProjection(spec);
 
-        spec.setWhere(FilterNodeParser.optionalNode(root, WHERE, QUERY_PATH, 1, ctx));
-        spec.setHaving(FilterNodeParser.optionalNode(root, HAVING, QUERY_PATH, 1, ctx));
+        spec.setWhere(FilterNodeParser.optionalNode(root, QueryKeys.WHERE, QueryKeys.QUERY_PATH, 1, ctx));
+        spec.setHaving(FilterNodeParser.optionalNode(root, QueryKeys.HAVING, QueryKeys.QUERY_PATH, 1, ctx));
 
-        spec.setOrderBy(parseOrderBy(root.get(ORDER_BY)));
-        spec.setPageNum(positiveInt(root, PAGE_NUM));
-        spec.setPageSize(positiveInt(root, PAGE_SIZE));
+        spec.setOrderBy(parseOrderBy(root.get(QueryKeys.ORDER_BY)));
+        spec.setPageNum(positiveInt(root, QueryKeys.PAGE_NUM));
+        spec.setPageSize(positiveInt(root, QueryKeys.PAGE_SIZE));
         return spec;
     }
 
@@ -150,7 +126,7 @@ public final class DslParser {
         if (root == null || !root.isObject()) {
             throw DslErrors.queryObjectRequired(root);
         }
-        FilterNodeParser.rejectUnknownKeys(root, ROOT_KEYS, QUERY_PATH, ctx);
+        FilterNodeParser.rejectUnknownKeys(root, QueryKeys.ROOT_KEYS, QueryKeys.QUERY_PATH, ctx);
         return root;
     }
 
@@ -166,15 +142,17 @@ public final class DslParser {
 
         for (JsonNode item : node) {
             DslAssert.isTrue(item.isObject(), DslMessages.JOIN_OBJECT_REQUIRED);
-            FilterNodeParser.rejectUnknownKeys(item, FilterNodeParser.keys(RELATION, ALIAS, FROM, TYPE), JOINS, ctx);
-            joins.add(
-                    new JoinSpec(
-                            FilterNodeParser.requireTextField(item, RELATION, JOINS, ctx),
-                            item.hasNonNull(ALIAS) ? FilterNodeParser.requireTextField(item, ALIAS, JOINS, ctx) : null,
-                            item.has(FROM) ? FilterNodeParser.requireTextField(item, FROM, JOINS, ctx) : "root",
-                            item.has(TYPE) ? FilterNodeParser.requireTextField(item, TYPE, JOINS, ctx) : "LEFT"
-                    )
-            );
+            FilterNodeParser.rejectUnknownKeys(item, QueryKeys.JOIN_KEYS, QueryKeys.JOINS, ctx);
+            String relation = FilterNodeParser.requireTextField(item, QueryKeys.RELATION, QueryKeys.JOINS, ctx);
+            String alias = item.hasNonNull(QueryKeys.ALIAS)
+                    ? FilterNodeParser.requireTextField(item, QueryKeys.ALIAS, QueryKeys.JOINS, ctx) : null;
+            String from = item.has(QueryKeys.FROM)
+                    ? FilterNodeParser.requireTextField(item, QueryKeys.FROM, QueryKeys.JOINS, ctx)
+                    : QueryKeys.ROOT_REFERENCE;
+            String type = item.has(QueryKeys.TYPE)
+                    ? FilterNodeParser.requireTextField(item, QueryKeys.TYPE, QueryKeys.JOINS, ctx)
+                    : JoinType.LEFT.name();
+            joins.add(new JoinSpec(relation, alias, from, type));
         }
         return joins;
     }
@@ -188,7 +166,7 @@ public final class DslParser {
 
         for (int i = 0; i < node.size(); i++) {
             JsonNode item = node.get(i);
-            String path = QUERY_PATH + "." + ORDER_BY + "[" + i + "]";
+            String path = KeyPath.index(QueryKeys.ORDER_BY_PATH, i);
             if (item == null || item.isNull()) {
                 throw DslErrors.nullOrderItem(path);
             }
@@ -200,8 +178,8 @@ public final class DslParser {
                 throw DslErrors.invalidOrderItem(path, item);
             }
 
-            FilterNodeParser.rejectUnknownKeys(item, ORDER_KEYS, path, ctx);
-            String field = FilterNodeParser.requireTextField(item, FIELD, path, ctx);
+            FilterNodeParser.rejectUnknownKeys(item, QueryKeys.ORDER_KEYS, path, ctx);
+            String field = FilterNodeParser.requireTextField(item, QueryKeys.FIELD, path, ctx);
             list.add(new OrderSpec(field, isDesc(requireDirection(item, path), path)));
         }
         return list;
@@ -220,7 +198,7 @@ public final class DslParser {
     }
 
     private String requireDirection(JsonNode item, String path) {
-        JsonNode node = item.get(DIRECTION);
+        JsonNode node = item.get(QueryKeys.DIRECTION);
         if (node == null || node.isNull()) {
             return null;
         }
@@ -240,10 +218,10 @@ public final class DslParser {
             return false;
         }
         String upper = value.toUpperCase(Locale.ROOT);
-        if (!"ASC".equals(upper) && !"DESC".equals(upper)) {
+        if (!QueryKeys.ASC.equals(upper) && !QueryKeys.DESC.equals(upper)) {
             throw DslErrors.invalidOrderDirection(path, direction);
         }
-        return "DESC".equals(upper);
+        return QueryKeys.DESC.equals(upper);
     }
 
     private List<String> textList(JsonNode parent, String key) {

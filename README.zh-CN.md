@@ -145,6 +145,8 @@ mvn compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClass=Que
 
 用 `parse` 获取结构化查询模型，用 `compile` 编译已有的 `QuerySpec`，或用 `query` 一次完成解析和编译。查询支持字段投影、过滤、schema 中定义的连接、分组聚合、排序和分页。应用也可以提供自己的 `QuerySchema` 实现。
 
+在 schema 中定义[多列关联](examples/core/README.md#多列关联)，`joins` 和 `exists` 就能共用同一组条件。例如，按客户 ID 和租户 ID 匹配订单，同时排除已删除的订单。
+
 用 `SqlDialect` 适配目标数据库的 SQL 语法，通过 `DslEngineBuilder` 注册自定义运算符、指标或编译扩展。
 
 ## 参与贡献

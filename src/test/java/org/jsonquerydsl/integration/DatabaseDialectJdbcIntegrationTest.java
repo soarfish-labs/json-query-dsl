@@ -13,6 +13,7 @@ import org.jsonquerydsl.compile.SqlServerDialect;
 import org.jsonquerydsl.compile.spi.SqlDialect;
 import org.jsonquerydsl.schema.Cardinality;
 import org.jsonquerydsl.schema.JoinType;
+import org.jsonquerydsl.schema.RelationCondition;
 import org.jsonquerydsl.schema.RelationSchema;
 import org.jsonquerydsl.schema.TableSchema;
 import org.jsonquerydsl.schema.memory.InMemoryFieldSchema;
@@ -166,8 +167,10 @@ class DatabaseDialectJdbcIntegrationTest {
             throws SQLException {
         SqlPlan plan = engine.query(query + "\"joins\":[{\"relation\":\"peer\",\"type\":\"" + type + "\"}],"
                 + "\"select\":[\"age\",\"peer.city\"],"
-                + "\"where\":{\"type\":\"compare\",\"field\":\"city\",\"op\":\"eq\",\"value\":\"Paris\"},"
+                + "\"where\":{\"type\":\"compare\",\"field\":\"age\",\"op\":\"between\",\"values\":[20,21]},"
                 + "\"orderBy\":[\"age\"],\"pageSize\":1}");
+        assertEquals(Arrays.asList("Paris", 20, 21), plan.countParameters());
+        assertEquals(plan.countParameters(), plan.parameters().subList(0, 3));
 
         try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
             bind(statement, plan.parameters());
@@ -245,9 +248,11 @@ class DatabaseDialectJdbcIntegrationTest {
                 new InMemoryFieldSchema("amount", "AMOUNT", FieldType.DECIMAL, true, true),
                 new InMemoryFieldSchema("joined", "JOINED", FieldType.DATE, true, true)
         ));
-        RelationSchema peer = new InMemoryRelationSchema(
-                "peer", table, table, "AGE", "AGE", Cardinality.ONE_TO_ONE, JoinType.FULL
-        );
+        RelationSchema peer = new InMemoryRelationSchema("peer", table, table, Arrays.asList(
+                RelationCondition.columns("CITY", "CITY"),
+                RelationCondition.columns("AGE", "AGE"),
+                RelationCondition.fixed("CITY", "Paris")
+        ), Cardinality.ONE_TO_ONE, JoinType.FULL);
         return DslEngine.builder()
                 .schema(new InMemoryQuerySchema(Collections.singletonList(source), Collections.singletonList(peer)))
                 .dialect(dialect)

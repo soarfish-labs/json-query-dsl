@@ -145,6 +145,8 @@ Bind `parameters()` to the placeholders in `sql()` in list order. Use `countPara
 
 Use `parse` for the structured query model, `compile` for an existing `QuerySpec`, or `query` for the combined operation. Queries support projections, filters, schema-defined joins, grouping with metrics, sorting, and pagination. Applications can also supply their own `QuerySchema` implementation.
 
+Define [relation conditions](docs/query-dsl.md#relation-conditions) once in the schema. Both `joins` and `exists` can match multiple column pairs and check fixed values, such as a soft-delete flag.
+
 Use `SqlDialect` to adapt SQL rendering to the database and `DslEngineBuilder` to register custom operators, metrics, or compilation hooks.
 
 ## Contributing

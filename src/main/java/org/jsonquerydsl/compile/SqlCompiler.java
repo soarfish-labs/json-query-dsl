@@ -1,6 +1,7 @@
 package org.jsonquerydsl.compile;
 
 import org.jsonquerydsl.ast.FilterNode;
+import org.jsonquerydsl.ast.FilterOperator;
 import org.jsonquerydsl.ast.JoinSpec;
 import org.jsonquerydsl.ast.OrderSpec;
 import org.jsonquerydsl.ast.PageWindow;
@@ -18,9 +19,13 @@ import org.jsonquerydsl.compile.spi.SqlDialect;
 import org.jsonquerydsl.error.DslAssert;
 import org.jsonquerydsl.error.DslErrors;
 import org.jsonquerydsl.error.DslMessages;
+import org.jsonquerydsl.internal.BuiltinOperator;
+import org.jsonquerydsl.internal.QueryKeys;
+import org.jsonquerydsl.internal.RelationConditions;
 import org.jsonquerydsl.schema.FieldSchema;
 import org.jsonquerydsl.schema.JoinType;
 import org.jsonquerydsl.schema.QuerySchema;
+import org.jsonquerydsl.schema.RelationCondition;
 import org.jsonquerydsl.schema.RelationSchema;
 import org.jsonquerydsl.schema.TableSchema;
 
@@ -33,6 +38,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.function.Function;
 
 /**
@@ -41,7 +47,7 @@ import java.util.function.Function;
  */
 public final class SqlCompiler {
 
-    private static final String ROOT_REFERENCE = "root";
+    private static final FilterOperator EQ = new FilterOperator(BuiltinOperator.EQ.symbol(), BuiltinOperator.EQ.arity());
 
     private final QuerySchema schema;
     private final SqlDialect dialect;
@@ -72,8 +78,8 @@ public final class SqlCompiler {
                        List<CompileInterceptor> interceptors, SqlTableNaming tableNaming, QueryLimits limits) {
         this.schema = schema;
         this.dialect = dialect;
-        this.tableNaming = Objects.requireNonNull(tableNaming, "table naming");
-        this.limits = Objects.requireNonNull(limits, "query limits");
+        this.tableNaming = Objects.requireNonNull(tableNaming, DslMessages.TABLE_NAMING_REQUIRED);
+        this.limits = Objects.requireNonNull(limits, DslMessages.QUERY_LIMITS_REQUIRED);
         this.metrics = metrics;
         this.renderers = renderers;
         this.contributors = new ArrayList<>(contributors);
@@ -107,7 +113,8 @@ public final class SqlCompiler {
         DslAssert.isTrue(aggregated || spec.groupBy().isEmpty(), DslMessages.GROUP_BY_REQUIRES_METRICS);
         DslAssert.isTrue(aggregated || spec.having() == null, DslMessages.HAVING_REQUIRES_METRICS);
 
-        Scope main = buildScope(table, spec.joins());
+        CompileContext joins = new CompileContext();
+        Scope main = buildScope(table, spec.joins(), joins);
         Projections projection = buildProjections(spec, main, aggregated);
         BoundClause where = buildWhere(spec, main);
         BoundClause having = buildHaving(spec, main, projection);
@@ -116,7 +123,13 @@ public final class SqlCompiler {
         PageWindow window = spec.pageWindow();
         CompileContext paginationContext = new CompileContext();
         String paginationSql = dialect.renderPagination(window, paginationContext);
-        List<Object> parameters = buildQueryParameters(where, having, paginationContext.params());
+
+        // 数据和计数查询共用 JOIN、WHERE、HAVING 参数，只有数据查询带分页。
+        List<Object> shared = new ArrayList<>(joins.params());
+        shared.addAll(where.parameters);
+        shared.addAll(having.parameters);
+        List<Object> parameters = new ArrayList<>(shared);
+        parameters.addAll(paginationContext.params());
 
         String fromWhere = " FROM " + main.from + where.sql;
         String groupBy = projection.groupItems.isEmpty() ? "" : " GROUP BY " + String.join(", ", projection.groupItems);
@@ -130,7 +143,7 @@ public final class SqlCompiler {
                 sql,
                 countSql,
                 parameters,
-                countSql == null ? Collections.emptyList() : buildCountParameters(aggregated, where, having),
+                countSql == null ? Collections.emptyList() : shared,
                 projection.columns,
                 aggregated,
                 window.pageNum(),
@@ -139,30 +152,24 @@ public final class SqlCompiler {
         );
     }
 
-    private List<Object> buildQueryParameters(BoundClause where, BoundClause having, List<Object> paginationParameters) {
-        List<Object> parameters = new ArrayList<>(where.parameters);
-        parameters.addAll(having.parameters);
-        parameters.addAll(paginationParameters);
-        return parameters;
-    }
-
-    private Scope buildScope(TableSchema table, List<JoinSpec> joins) {
+    private Scope buildScope(TableSchema table, List<JoinSpec> joins, CompileContext ctx) {
         String reference = mainAlias(table);
         String suggestion = tableNaming.usesBusinessAliases() ? "t0" : reference;
         String rootAlias = tableNaming.alias(table, null, suggestion);
         TableBinding root = bindTable(table, rootAlias);
         Scope scope = new Scope(root, reference);
         scope.aliasSeq = rootAliasOrdinal(rootAlias);
+        ctx.tableAliasAllocator(scope::nextAlias);
 
         StringBuilder from = new StringBuilder(root.fromSql);
         for (JoinSpec join : joins) {
-            appendJoin(from, scope, join);
+            appendJoin(from, scope, join, ctx);
         }
         scope.from = from.toString();
         return scope;
     }
 
-    private void appendJoin(StringBuilder from, Scope scope, JoinSpec join) {
+    private void appendJoin(StringBuilder from, Scope scope, JoinSpec join, CompileContext ctx) {
         RelationSchema relation = requireRelation(join.relation());
         TableSchema joinedTable = requireTable(relation.toTable());
         JoinType type = resolveJoinType(join.type(), relation);
@@ -170,8 +177,8 @@ public final class SqlCompiler {
             throw DslErrors.unsupportedJoinType(relation.id(), type.name());
         }
 
-        String sourceRef = join.from() == null ? ROOT_REFERENCE : join.from();
-        String sourceKey = ROOT_REFERENCE.equalsIgnoreCase(sourceRef) ? scope.reference : sourceRef;
+        String sourceRef = join.from() == null ? QueryKeys.ROOT_REFERENCE : join.from();
+        String sourceKey = QueryKeys.ROOT_REFERENCE.equalsIgnoreCase(sourceRef) ? scope.reference : sourceRef;
         TableBinding source = scope.tables.get(sourceKey);
         if (source == null) {
             throw DslErrors.joinSourceNotFound(relation.id(), sourceRef);
@@ -183,9 +190,9 @@ public final class SqlCompiler {
 
         String targetRef = join.alias();
         if (targetRef.trim().isEmpty()) {
-            throw DslErrors.blankField("joins", "alias");
+            throw DslErrors.blankField(QueryKeys.JOINS, QueryKeys.ALIAS);
         }
-        if (ROOT_REFERENCE.equalsIgnoreCase(targetRef) || scope.tables.containsKey(targetRef)) {
+        if (QueryKeys.ROOT_REFERENCE.equalsIgnoreCase(targetRef) || scope.tables.containsKey(targetRef)) {
             throw DslErrors.duplicateJoinReference(targetRef);
         }
         String targetAlias = tableNaming.alias(joinedTable, relation, scope.nextAlias());
@@ -197,10 +204,29 @@ public final class SqlCompiler {
         from.append(' ').append(type.name()).append(" JOIN ")
                 .append(target.fromSql)
                 .append(" ON ")
-                .append(qualify(source, relation.fromColumn()))
-                .append(" = ")
-                .append(qualify(target, relation.toColumn()));
+                .append(renderRelation(relation, source, target, ctx, false));
         scope.tables.put(targetRef, target);
+    }
+
+    /**
+     * JOIN 和 EXISTS 共用关系条件。保留方言要求的关联列顺序，固定值通过比较渲染器绑定。
+     */
+    private String renderRelation(RelationSchema relation, TableBinding source, TableBinding target,
+                                  CompileContext ctx, boolean targetFirst) {
+        List<RelationCondition> conditions = relation.on();
+        RelationConditions.requireKey(relation.id(), conditions);
+        StringJoiner predicates = new StringJoiner(" AND ");
+        for (RelationCondition condition : conditions) {
+            String right = qualify(target, condition.toColumn());
+            if (condition.isFixed()) {
+                FilterNode comparison = FilterNode.compare(condition.toColumn(), EQ, condition.value());
+                predicates.add(renderCompare(comparison, right, ctx, true));
+            } else {
+                String left = qualify(source, condition.fromColumn());
+                predicates.add(targetFirst ? right + " = " + left : left + " = " + right);
+            }
+        }
+        return predicates.toString();
     }
 
     private TableBinding bindTable(TableSchema table, String alias) {
@@ -341,7 +367,7 @@ public final class SqlCompiler {
                 ctx.params().subList(parameterStart, ctx.size()).clear();
             }
             for (FilterNode predicate : contributor.contributePredicates(spec, main.root.table)) {
-                QuerySpecValidator.validateCondition(predicate, "condition");
+                QuerySpecValidator.validateCondition(predicate, QueryKeys.CONDITION);
                 fragments.add("(" + renderFilter(predicate, columnRef, main, ctx) + ")");
             }
         }
@@ -412,7 +438,7 @@ public final class SqlCompiler {
     }
 
     private String buildCountSql(String countMode, String fromWhere, String queryBody, Projections projection) {
-        if ("NONE".equals(countMode)) {
+        if (QueryKeys.COUNT_NONE.equals(countMode)) {
             return null;
         }
         String selectCount = "SELECT " + dialect.countExpression();
@@ -422,14 +448,6 @@ public final class SqlCompiler {
 
         String innerProjection = dialect.countSubqueryProjection(!projection.groupItems.isEmpty());
         return selectCount + " FROM (SELECT " + innerProjection + queryBody + ") " + dialect.countAlias();
-    }
-
-    private List<Object> buildCountParameters(boolean aggregated, BoundClause where, BoundClause having) {
-        List<Object> countParams = new ArrayList<>(where.parameters);
-        if (aggregated) {
-            countParams.addAll(having.parameters);
-        }
-        return countParams;
     }
 
     private String renderFilter(FilterNode node, Function<String, String> columnRef, Scope scope, CompileContext ctx) {
@@ -443,7 +461,7 @@ public final class SqlCompiler {
             case EXISTS:
                 return renderExists(node, scope, ctx);
             case COMPARE:
-                return renderCompare(node, columnRef, ctx, false);
+                return renderCompare(node, columnRef.apply(node.field()), ctx, false);
             default:
                 throw DslErrors.unsupportedConditionKind(node.kind());
         }
@@ -454,7 +472,7 @@ public final class SqlCompiler {
         List<String> parts = new ArrayList<>();
         for (FilterNode child : node.children()) {
             String rendered = child.kind() == FilterNode.Kind.COMPARE
-                    ? renderCompare(child, columnRef, ctx, true)
+                    ? renderCompare(child, columnRef.apply(child.field()), ctx, true)
                     : renderFilter(child, columnRef, scope, ctx);
             if (node.kind() == FilterNode.Kind.AND && child.kind() == FilterNode.Kind.OR) {
                 rendered = "(" + rendered + ")";
@@ -464,9 +482,7 @@ public final class SqlCompiler {
         return String.join(operator, parts);
     }
 
-    private String renderCompare(FilterNode node, Function<String, String> columnRef, CompileContext ctx,
-                                 boolean booleanChild) {
-        String ref = columnRef.apply(node.field());
+    private String renderCompare(FilterNode node, String ref, CompileContext ctx, boolean booleanChild) {
         for (OperatorRenderer renderer : renderers) {
             if (renderer.supports(node.operator())) {
                 String predicate = renderer.render(ref, node, ctx);
@@ -495,9 +511,7 @@ public final class SqlCompiler {
                 .append(target.fromSql)
                 .append(" WHERE ");
 
-        String outerColumn = qualify(source, relation.fromColumn());
-        String innerColumn = qualify(target, relation.toColumn());
-        sb.append(sequentialStyle ? outerColumn + " = " + innerColumn : innerColumn + " = " + outerColumn);
+        sb.append(renderRelation(relation, source, target, ctx, !sequentialStyle));
 
         if (!node.children().isEmpty()) {
             sb.append(" AND (")

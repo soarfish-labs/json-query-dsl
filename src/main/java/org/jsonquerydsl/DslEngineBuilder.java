@@ -65,7 +65,7 @@ public final class DslEngineBuilder {
      * 设置 SQL 编译使用的表命名方式，默认由编译器分配别名。
      */
     public DslEngineBuilder tableNaming(SqlTableNaming tableNaming) {
-        this.tableNaming = Objects.requireNonNull(tableNaming, "table naming");
+        this.tableNaming = Objects.requireNonNull(tableNaming, DslMessages.TABLE_NAMING_REQUIRED);
         return this;
     }
 
@@ -73,7 +73,7 @@ public final class DslEngineBuilder {
      * 设置显式选择、指标、分组和排序列表的上限。
      */
     public DslEngineBuilder queryLimits(QueryLimits limits) {
-        this.queryLimits = Objects.requireNonNull(limits, "query limits");
+        this.queryLimits = Objects.requireNonNull(limits, DslMessages.QUERY_LIMITS_REQUIRED);
         return this;
     }
 

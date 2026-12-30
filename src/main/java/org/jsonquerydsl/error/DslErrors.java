@@ -351,6 +351,26 @@ public final class DslErrors {
         return invalid(DslMessages.SCHEMA_VALUE_TYPE_INVALID, path, expectedType);
     }
 
+    public static IllegalArgumentException schemaMappingRequired(String path) {
+        return schemaInvalidValueType(path, DslMessages.SCHEMA_MAPPING);
+    }
+
+    public static IllegalArgumentException schemaSequenceRequired(String path) {
+        return schemaInvalidValueType(path, DslMessages.SCHEMA_SEQUENCE);
+    }
+
+    public static IllegalArgumentException schemaStringRequired(String path) {
+        return schemaInvalidValueType(path, DslMessages.SCHEMA_STRING);
+    }
+
+    public static IllegalArgumentException schemaBooleanRequired(String path) {
+        return schemaInvalidValueType(path, DslMessages.SCHEMA_BOOLEAN);
+    }
+
+    public static IllegalArgumentException schemaScalarRequired(String path) {
+        return schemaInvalidValueType(path, DslMessages.SCHEMA_SCALAR);
+    }
+
     /**
      * 报告 YAML 元数据在指定路径重复使用了定义标识。
      */
@@ -382,7 +402,7 @@ public final class DslErrors {
     }
 
     public static IllegalArgumentException schemaFieldTypeRequired(String field) {
-        return invalid(DslMessages.SCHEMA_TYPE_INVALID, field, "missing");
+        return invalid(DslMessages.SCHEMA_TYPE_INVALID, field, DslMessages.NODE_KIND_MISSING);
     }
 
     public static IllegalArgumentException invalidSchemaFieldType(String field, String type, IllegalArgumentException cause) {
@@ -395,6 +415,38 @@ public final class DslErrors {
 
     public static IllegalArgumentException schemaRelationFieldRequired(String relation, String field) {
         return invalid(DslMessages.SCHEMA_RELATION_FIELD_REQUIRED, relation, field);
+    }
+
+    public static IllegalArgumentException relationColumnRequired(String path) {
+        return invalid(DslMessages.RELATION_COLUMN_REQUIRED, path);
+    }
+
+    public static IllegalArgumentException invalidRelationValue(String path) {
+        return invalid(DslMessages.RELATION_VALUE_INVALID, path);
+    }
+
+    public static IllegalArgumentException relationConditionsRequired(String path) {
+        return invalid(DslMessages.RELATION_CONDITIONS_REQUIRED, path);
+    }
+
+    public static IllegalArgumentException nullRelationCondition(String path) {
+        return invalid(DslMessages.RELATION_CONDITION_NULL, path);
+    }
+
+    public static IllegalArgumentException relationKeyRequired(String path) {
+        return invalid(DslMessages.RELATION_KEY_REQUIRED, path);
+    }
+
+    public static IllegalArgumentException mixedRelationConditions(String path) {
+        return invalid(DslMessages.RELATION_CONDITIONS_MIXED, path);
+    }
+
+    public static IllegalArgumentException invalidRelationOperator(String path) {
+        return invalid(DslMessages.RELATION_OPERATOR_INVALID, path);
+    }
+
+    public static IllegalArgumentException invalidRelationOperand(String path) {
+        return invalid(DslMessages.RELATION_OPERAND_INVALID, path);
     }
 
     public static IllegalArgumentException invalidSchemaCardinality(String relation, String value, IllegalArgumentException cause) {

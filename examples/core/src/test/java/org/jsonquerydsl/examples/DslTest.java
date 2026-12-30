@@ -21,7 +21,7 @@ class DslTest {
             "filter/lists       | 101,120 / 106,110 | 2",
             "filter/range       | 102,80 / 106,110 | 2",
             "filter/exists      | 1,Alice | 1",
-            "join/left          | 1,101 / 1,102 / 2,103 / 2,106 / 3,104 / 4,105 / 5,null | 7",
+            "join/left          | 1,101 / 2,103 / 2,106 / 3,104 / 4,null / 5,null | 6",
             "join/multi         | 1,101,20 / 3,104,60 | 2",
             "join/right         | 203,909 | 1",
             "aggregate/summary  | 6,4,600,100,30,200 | 1",

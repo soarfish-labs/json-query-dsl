@@ -3,6 +3,7 @@ package org.jsonquerydsl.schema.yaml;
 import org.jsonquerydsl.ast.FieldType;
 import org.jsonquerydsl.error.DslAssert;
 import org.jsonquerydsl.error.DslErrors;
+import org.jsonquerydsl.error.DslMessages;
 import org.jsonquerydsl.schema.QuerySchema;
 import org.jsonquerydsl.schema.RelationSchema;
 import org.jsonquerydsl.schema.TableSchema;
@@ -30,7 +31,7 @@ public final class YamlQuerySchema implements QuerySchema {
      * 从 YAML 文本加载。
      */
     public static YamlQuerySchema fromYaml(String yaml) {
-        DslAssert.notNull(yaml, "QuerySchema YAML text is required.");
+        DslAssert.notNull(yaml, DslMessages.SCHEMA_TEXT_REQUIRED);
         return new YamlQuerySchema(YamlSchemaParser.parse(yaml));
     }
 
@@ -38,7 +39,7 @@ public final class YamlQuerySchema implements QuerySchema {
      * 从 UTF-8 输入流加载。读取结束后关闭输入流。
      */
     public static YamlQuerySchema from(InputStream stream) {
-        DslAssert.notNull(stream, "A QuerySchema YAML input stream is required.");
+        DslAssert.notNull(stream, DslMessages.SCHEMA_STREAM_REQUIRED);
         try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             return fromYaml(readText(reader));
         } catch (IOException ex) {
@@ -50,7 +51,7 @@ public final class YamlQuerySchema implements QuerySchema {
      * 从文件加载。
      */
     public static YamlQuerySchema fromFile(String path) {
-        DslAssert.notNull(path, "A QuerySchema YAML file path is required.");
+        DslAssert.notNull(path, DslMessages.SCHEMA_PATH_REQUIRED);
         try (InputStream stream = Files.newInputStream(Paths.get(path))) {
             return from(stream);
         } catch (IOException ex) {
@@ -62,7 +63,7 @@ public final class YamlQuerySchema implements QuerySchema {
      * 从类路径资源加载。资源不存在时抛出异常。
      */
     public static YamlQuerySchema fromClasspath(String resource) {
-        DslAssert.notNull(resource, "A QuerySchema YAML classpath resource is required.");
+        DslAssert.notNull(resource, DslMessages.SCHEMA_RESOURCE_REQUIRED);
         try (InputStream stream = YamlQuerySchema.class.getResourceAsStream(resource)) {
             if (stream == null) {
                 throw DslErrors.schemaResourceMissing(resource);

@@ -36,13 +36,23 @@ SqlPlan plan = engine.query(json);  // json 为下方内置查询的 JSON 文本
 | 存在性 | [嵌套 exists](src/test/resources/dsl/filter/exists.json) | 找有退款金额 ≤ 20 的客户，每位客户只返回一次 |
 | 关联 | [LEFT](src/test/resources/dsl/join/left.json) · [多级 INNER](src/test/resources/dsl/join/multi.json) | 保留没有订单的客户，或用 `alias` 和 `from` 连接到退款表 |
 | 对账 | [RIGHT](src/test/resources/dsl/join/right.json) · [FULL](src/test/resources/dsl/join/full.json) | 查找无订单的退款，或保留两边的未匹配记录 |
-| 整表统计 | [六种聚合](src/test/resources/dsl/aggregate/summary.json) | 6 笔订单、4 位客户，金额合计 600、平均 100、最小 30、最大 200 |
+| 整表统计 | [六种聚合](src/test/resources/dsl/aggregate/summary.json) | 6 笔订单、4 个不同的客户 ID，金额合计 600、平均 100、最小 30、最大 200 |
 | 分组统计 | [按城市汇总](src/test/resources/dsl/aggregate/by-city.json) · [分组分页](../mybatis-provider/src/main/resources/query.json) | `where` 先筛明细，`having` 再筛分组。汇总示例按指标排序 |
 | 自定义 | [忽略大小写](src/test/resources/dsl/custom/ieq.json) · [金额极差](src/test/resources/dsl/custom/amount-range.json) | 先注册下方对应的运算符或指标 |
 
 `record_count` 统计输入行数，`count_distinct:customerId` 统计去重客户数。`sum`、`avg`、`min`、`max` 分别计算合计、平均值、最小值和最大值。
 
 `countSql()` 统计分页前的结果行数。整表统计示例返回 1 行，分组分页示例统计通过 `having` 的分组数。
+
+### 多列关联
+
+[左连接](src/test/resources/dsl/join/left.json)和[嵌套 exists](src/test/resources/dsl/filter/exists.json) 共用 [purchases](src/test/resources/dsl/schema.yml#L23) 关系。`on` 用 `AND` 组合物理列条件，列对默认使用 `eq`，固定值 `0` 通过参数绑定。
+
+```sql
+ON c.id = t1.customer_id AND c.tenant_id = t1.tenant_id AND t1.deleted = ?
+```
+
+左连接中，Alice 只匹配订单 101，订单 102 属于其他租户。Dan 唯一的订单 105 已删除，因此保留 Dan，订单 ID 返回 `NULL`。直接查询订单表时不应用此关系。单列关联见同一份配置中的 `refunds`。
 
 ## Java 扩展
 

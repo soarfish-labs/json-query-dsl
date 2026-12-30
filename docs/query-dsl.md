@@ -22,7 +22,7 @@ Set `orderBy` with a unique tie-breaker when you need consistent pages.
 
 ## Joins
 
-- Set `relation` to a relation ID from the schema.
+- Set `relation` to a relation ID from the schema. The schema defines the [matching conditions](#relation-conditions) for both joins and `exists`.
 - Use `relation.fieldId` to reference a joined field when `alias` is omitted or `null`. Set `alias` to use a different query reference such as `p.amount`. Each join reference must be unique within the query and must differ from `root` and the root table alias.
 - Set `from` to `root`, the root table alias, or the reference of an earlier join. The source must match the relation's `fromTable`. A missing `from` defaults to `root`. An unknown reference fails compilation.
 - Set `type` to `LEFT`, `INNER`, `RIGHT`, or `FULL` where the database supports it. The default dialect and `MySqlDialect` reject `FULL` during compilation. The JSON default is `LEFT`.
@@ -124,11 +124,46 @@ Built-in metrics are registered first. Use distinct names for custom metrics. Th
 - List tables under `tables`. Each table supplies a physical `name`, an optional SQL `alias` that defaults to the name, and a `fields` array.
 - Define each field with a logical `id`, a physical `column`, and a `type`. Types are `STRING`, `INTEGER`, `DECIMAL`, `DATE`, `TIMESTAMP`, and `BOOLEAN`.
 - Use `queryable: false` to exclude a field from direct row filters, grouping, and sorting. Use `returnable: false` to exclude it from projections, grouping, and `sum`, `avg`, `min`, and `max`. Both flags default to `true`. Neither flag restricts the source of `count_distinct` or a custom metric by default.
-- List relation definitions under `relations`. Each relation supplies `id`, `fromTable`, `toTable`, `fromColumn`, and `toColumn`. Optional `cardinality` defaults to `ONE_TO_MANY` and also accepts `ONE_TO_ONE` and `MANY_TO_ONE`. Optional `defaultJoin` defaults to `LEFT` and applies when a programmatic join leaves its type unset.
+- List relations under `relations`. Each relation supplies `id`, `fromTable`, `toTable` and matching conditions. Optional `cardinality` defaults to `ONE_TO_MANY` and also accepts `ONE_TO_ONE` and `MANY_TO_ONE`. Optional `defaultJoin` defaults to `LEFT` and applies when a programmatic join leaves its type unset.
 - Use the supported YAML keys and collection shapes. The loader rejects unknown keys, duplicate mapping keys, and invalid value types.
 - Use unique table names, field IDs within each table, and relation IDs. A relation's `fromTable` and `toTable` must name tables declared in the same schema.
 
 Use schema mappings and compiler extensions configured by the application. Treat DSL access as a capability for trusted callers and enforce data access policies in the application.
+
+### Relation conditions
+
+For a single column pair, set `fromColumn` and `toColumn` directly on the relation. For multiple conditions, replace that pair with an `on` list. The [example schema](../examples/core/src/test/resources/dsl/schema.yml) uses both forms.
+
+```yaml
+relations:
+  - id: purchases
+    fromTable: customer
+    toTable: purchase
+    on:
+      - {fromColumn: id, toColumn: customer_id}
+      - {fromColumn: tenant_id, toColumn: tenant_id}
+      - {toColumn: deleted, op: eq, value: 0}
+```
+
+The [LEFT JOIN query](../examples/core/src/test/resources/dsl/join/left.json) matches purchases by customer ID and tenant ID, with `deleted = ?` bound to `0`. Customers without a matching purchase remain in the result. The same rules apply inside [`exists`](../examples/core/src/test/resources/dsl/filter/exists.json). Direct queries on `purchase` bypass this relation. A `RIGHT` or `FULL` join can return unmatched target rows.
+
+- Use physical column names. Include at least one `fromColumn` and `toColumn` pair.
+- To compare a target column with a fixed value, supply `toColumn` and a string, number or boolean `value`. Quote YAML strings such as `"on"` to preserve their type.
+- Conditions use equality (`op: eq`, optional) and combine with `AND` in declaration order. The query JSON selects the relation by ID.
+
+The equivalent Java definition uses the list constructor.
+
+```java
+RelationSchema purchases = new InMemoryRelationSchema("purchases", "customer", "purchase", Arrays.asList(
+        RelationCondition.columns("id", "customer_id"),
+        RelationCondition.columns("tenant_id", "tenant_id"),
+        RelationCondition.fixed("deleted", 0)
+), Cardinality.ONE_TO_MANY, JoinType.LEFT);
+```
+
+Use `RelationSchema.on()` to read every condition. Existing implementations inherit a single pair from `fromColumn()` and `toColumn()`. For a composite `InMemoryRelationSchema`, those accessors return the first column pair.
+
+A custom `OperatorRenderer` that handles `eq` also renders fixed values. Use the qualified column passed to `render` and bind `node.value()` through the context. For these conditions, `node.field()` holds the physical `toColumn` name.
 
 ## Limits and binding
 
@@ -171,7 +206,7 @@ The engine checks these limits when parsing JSON text or a `Map<String, Object>`
 | Page size and number | Capped at 200 rows per page and page number 100,000. The plan reports the effective page and any page-size truncation through `pageNote()`. |
 | Page offset | An offset above 100,000 is rejected. |
 
-Use `PreparedStatement.setObject(i + 1, parameters.get(i))` for each parameter in order. Bind `plan.parameters()` to `plan.sql()` and `plan.countParameters()` to `plan.countSql()` when the latter is present. The count statement leaves out both the page size and the offset.
+Use `PreparedStatement.setObject(i + 1, parameters.get(i))` for each parameter in order. Bind `plan.parameters()` to `plan.sql()` and `plan.countParameters()` to `plan.countSql()` when the latter is present. Both statements bind fixed `JOIN` values before `WHERE` and `HAVING` values. Only the data query binds pagination parameters.
 
 ## SQL dialects
 
